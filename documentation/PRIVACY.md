@@ -10,7 +10,7 @@ Currently, there are three data trackers collecting data and storing it locally 
 - **Experience Sampling Tracker**: Researchers can also define one or multiple questions that are shown to users at random intervals and ask to provide a rating to a question, such as on their perceived productivity, well-being, or stress levels. Only the question, rating (e.g. 5/7) and timestamp are stored.
 
 ## Accessing, Modifying or Deleting the Data
-As mentioned above, all data is stored locally only on participant's machines. Users can access it, by clicking "Open Collected Data" in the taskbar icon (on Windows) or menubar (on macOS) and opening the file `database.sqlite` in a sqlite-compatible database viewer (such as [DB Browser for SQLite](https://sqlitebrowser.org/).
+As mentioned above, all data is stored locally only on participant's machines. Users can access it, by clicking in "Settings" in the taskbar icon (on Windows) or menubar (on macOS), clicking on "Open Collected Data" and opening the file `database.sqlite` in a sqlite-compatible database viewer (such as [DB Browser for SQLite](https://sqlitebrowser.org/).
 
 Should a user want to modify and/or delete their data, they can do so directly in the sqlite-file. No other copies of the data exists, unless the user made them. 
 
