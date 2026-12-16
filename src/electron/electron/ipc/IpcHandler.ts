@@ -467,13 +467,15 @@ export class IpcHandler {
             errors.push('previousMonth');
             return null;
           }),
-          // Only needed for the self-report patterns.
+          // Only needed for the self-report patterns: the pattern months before the previous one.
           allSelfReports.length
-            ? loadMonth(patternMonths[0]).catch((error) => {
-                LOG.error('Error loading earlier months for the self-report patterns', error);
-                errors.push('selfReports');
-                return [];
-              })
+            ? Promise.all(patternMonths.slice(0, -2).map(loadMonth))
+                .then((months) => months.flat())
+                .catch((error) => {
+                  LOG.error('Error loading earlier months for the self-report patterns', error);
+                  errors.push('selfReports');
+                  return [];
+                })
             : Promise.resolve([])
         ]).catch((error) => {
           LOG.error('Error loading the monthly retrospection activities', error);
@@ -490,9 +492,10 @@ export class IpcHandler {
           month === formatMonthKey(new Date()) ? new Date().getDate() : null
         )
       : null;
-    const patternContexts = [...earlierDays, ...(previousDays ?? []), ...days].flatMap(
-      (day) => day.selfReportContexts
-    );
+    // Limited to the pattern months, so this also holds for a window shorter than two months.
+    const patternContexts = [...earlierDays, ...(previousDays ?? []), ...days]
+      .filter((day) => day.date.slice(0, 7) >= patternMonths[0])
+      .flatMap((day) => day.selfReportContexts);
     const selfReportPatterns =
       allSelfReports.length && patternContexts.length
         ? {
