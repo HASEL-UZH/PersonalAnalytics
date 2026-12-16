@@ -15,7 +15,9 @@ import { COLLABORATION_ACTIVITY_GROUPS, DISTRACTION_ACTIVITY_GROUPS } from './ut
 /** Monday-first order used by every monthly grid. 0 = Sunday. */
 export const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
 export const WEEKDAY_SHORT_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const NON_ACTIVITY_GROUPS = new Set(['Other', 'Idle']);
+/** Groups that are not an activity of their own and are left out of per-activity figures. */
+export const NON_ACTIVITY_GROUPS: ReadonlySet<string> = new Set(['Other', 'Idle']);
+/** A self-report question is only shown with at least this many answers in the month. */
 export const MIN_SELF_REPORT_ANSWERS = 3;
 
 export function sumGroupDurations(days: RetrospectionDailyAggregate[]): ActivityGroupDurations {
@@ -219,7 +221,6 @@ export function buildHourWeekdayGrid(
   return rows;
 }
 
-/** Sums a set of activity groups per hour across the month (e.g. when distraction happens). */
 /**
  * Bounds for hour × weekday grids that only show regular patterns: the work hours (or 08–17), widened
  * only by hours with a regularly active cell, and weekend columns only with a regular weekend cell.
@@ -246,6 +247,7 @@ export function getRegularGridBounds(
   };
 }
 
+/** Sums a set of activity groups per hour across the month (e.g. when distraction happens). */
 export function getHourlyGroupTotals(
   days: RetrospectionDailyAggregate[],
   groups: readonly string[],
