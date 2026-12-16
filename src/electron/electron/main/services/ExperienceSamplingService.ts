@@ -89,6 +89,13 @@ export class ExperienceSamplingService {
   public async getExperienceSamplingDtosForDay(
     workdayRange: RetrospectionWorkdayRange
   ): Promise<ExperienceSamplingDto[]> {
+    return this.getExperienceSamplingDtosForRange(workdayRange);
+  }
+
+  /** Returns all responses prompted within `[range.start, range.end)`, oldest first. */
+  public async getExperienceSamplingDtosForRange(
+    workdayRange: RetrospectionWorkdayRange
+  ): Promise<ExperienceSamplingDto[]> {
     const workdayStart = formatSqliteUtcDateTime(workdayRange.start);
     const workdayEnd = formatSqliteUtcDateTime(workdayRange.end);
     const experienceSamplingResponses = await ExperienceSamplingResponseEntity.createQueryBuilder(

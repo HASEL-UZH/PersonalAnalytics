@@ -44,7 +44,7 @@ export class WorkScheduleService {
   public async currentlyWithinWorkHours(): Promise<boolean> {
     const schedule = await this.getWorkSchedule()
     const now = new Date();
-    const day = weekDays[(now.getDay() - 1) % 7];
+    const day = weekDays[(now.getDay() + 6) % 7]; // getDay(): 0 = Sunday, weekDays starts on Monday
     const workday = schedule[day];
     const start = new Date();
     start.setHours(parseInt(workday.startTime.split(":")[0]), parseInt(workday.startTime.split(":")[1]), 0);

@@ -103,3 +103,109 @@ export function escapeHtml(value: string): string {
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
 }
+
+/** Activity groups summed up as distraction time in the monthly retrospection. */
+export const DISTRACTION_ACTIVITY_GROUPS: readonly string[] = [
+  'SocialMedia',
+  'WorkUnrelatedBrowsing'
+];
+
+/**
+ * Activity groups summed up as collaboration time. Meetings are empty until calendar or meeting
+ * data is collected, then they are included automatically.
+ */
+export const COLLABORATION_ACTIVITY_GROUPS: readonly string[] = [
+  'Email',
+  'InstantMessaging',
+  'Meeting'
+];
+
+export interface ActivityBreakdownDataPoint {
+  name: string;
+  value: number;
+  color: string;
+  type: string;
+  percentage: number;
+}
+
+export const ACTIVITY_BREAKDOWN_COVERAGE = 0.9;
+export const ACTIVITY_BREAKDOWN_MAX_ITEMS = 6;
+const EXCLUDED_ACTIVITY_BREAKDOWN_GROUPS = new Set(['Other', 'Unknown']);
+
+export function getActivityGroupColor(activityGroup: string): string {
+  const colorKey = getTailwindClassFromActivity(activityGroup, true) as keyof typeof Color;
+  return Color[colorKey] ?? Color['neutral-400'];
+}
+
+/** Sums activity durations (keyed by raw activity or activity group) into activity groups. */
+export function sumDurationsByActivityGroup(
+  durations: Iterable<[string, number]>
+): Map<string, number> {
+  const groupTotals = new Map<string, number>();
+  for (const [activity, durationMs] of durations) {
+    const activityGroup = ACTIVITY_LABELS[activity]
+      ? activity
+      : getActivityGroupFromActivityName(activity);
+    groupTotals.set(activityGroup, (groupTotals.get(activityGroup) ?? 0) + durationMs);
+  }
+  return groupTotals;
+}
+
+/**
+ * Builds the activity breakdown shown in the donut: the largest groups until they cover 90% of the
+ * total or six groups are listed. Other/Unknown are left out; percentages use the full total.
+ */
+export function buildActivityBreakdown(
+  groupTotals: Map<string, number>,
+  maxItems = ACTIVITY_BREAKDOWN_MAX_ITEMS,
+  coverage = ACTIVITY_BREAKDOWN_COVERAGE
+): ActivityBreakdownDataPoint[] {
+  const totalDurationMs = Array.from(groupTotals.values()).reduce((sum, value) => sum + value, 0);
+  if (!totalDurationMs) {
+    return [];
+  }
+
+  const sortedActivities = Array.from(groupTotals.entries())
+    .filter(
+      ([activityGroup, value]) =>
+        !EXCLUDED_ACTIVITY_BREAKDOWN_GROUPS.has(activityGroup) && value > 0
+    )
+    .map(([activityGroup, value]) => ({
+      name: ACTIVITY_LABELS[activityGroup] ?? activityGroup,
+      value,
+      color: getActivityGroupColor(activityGroup),
+      type: activityGroup,
+      percentage: value / totalDurationMs
+    }))
+    .sort((a, b) => b.value - a.value);
+
+  let includedDurationMs = 0;
+  const visibleActivities: ActivityBreakdownDataPoint[] = [];
+  for (const activity of sortedActivities) {
+    if (visibleActivities.length >= maxItems || includedDurationMs / totalDurationMs >= coverage) {
+      break;
+    }
+    visibleActivities.push(activity);
+    includedDurationMs += activity.value;
+  }
+  return visibleActivities;
+}
+
+/**
+ * Compact duration for monthly figures: whole hours from one hour on ("141 hrs"), minutes below.
+ */
+/** Durations from one hour on with one decimal (e.g. "2.4 hrs"), shorter ones in minutes. */
+export function formatDurationOneDecimal(durationInMs: number): string {
+  if (!Number.isFinite(durationInMs) || durationInMs < 60 * 60_000) {
+    return formatDuration(durationInMs);
+  }
+  return `${(durationInMs / (60 * 60_000)).toFixed(1)} hrs`;
+}
+
+export function formatDurationShort(durationInMs: number): string {
+  if (!Number.isFinite(durationInMs) || durationInMs < 60 * 60_000) {
+    return formatDuration(durationInMs);
+  }
+  const hours = Math.round(durationInMs / (60 * 60_000));
+  return `${hours} ${hours === 1 ? 'hr' : 'hrs'}`;
+}

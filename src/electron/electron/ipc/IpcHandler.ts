@@ -41,7 +41,28 @@ import { DailySurveyTracker } from '../main/services/trackers/DailySurveyTracker
 import { UsageDataService } from '../main/services/UsageDataService';
 import { UsageDataEventType } from '../enums/UsageDataEventType.enum';
 import { getRetrospectionTrackerAvailability } from '../../src/utils/retrospection/availability';
+import type {
+  MonthlyRetrospectionDashboard,
+  MonthlyRetrospectionSection
+} from '../../src/utils/retrospection/monthlyTypes';
 import {
+  getMonthlyDailyAggregates,
+  MIN_COMPARISON_WORKDAYS,
+  SELF_REPORT_PATTERN_MONTHS,
+  summarizeMonth
+} from '../main/services/MonthlyRetrospectionService';
+import {
+  buildMonthlySelfReportQuestions,
+  getAnsweredLikertPromptTimesByDate
+} from '../main/services/retrospection/MonthlySelfReports';
+import {
+  formatMonthKey,
+  getMonthDateKeys,
+  parseMonthKey,
+  shiftMonthKey
+} from '../../shared/retrospection/Month';
+import {
+  getRetrospectionWorkdayRange,
   normalizeRetrospectionWorkdayRange,
   type RetrospectionWorkdayRangeInput
 } from '../../shared/retrospection/Workday';
@@ -115,6 +136,7 @@ export class IpcHandler {
       triggerPermissionCheckAccessibility: this.triggerPermissionCheckAccessibility,
       triggerPermissionCheckScreenRecording: this.triggerPermissionCheckScreenRecording,
       retrospectionGetDashboard: this.retrospectionGetDashboard,
+      retrospectionGetMonthlyDashboard: this.retrospectionGetMonthlyDashboard,
       openRetrospection: this.openRetrospection,
       closeRetrospectionWindow: this.closeRetrospectionWindow,
       createDailySurveyResponses: this.createDailySurveyResponses,
@@ -381,6 +403,118 @@ export class IpcHandler {
       selfReports: selfReportResult.selfReports,
       trackerAvailability,
       errors: [...activityDashboard.errors, ...selfReportResult.errors]
+    };
+  }
+
+  private async retrospectionGetMonthlyDashboard(
+    month: string
+  ): Promise<MonthlyRetrospectionDashboard> {
+    parseMonthKey(month); // validates the format
+    const trackerConfigs = await this.trackerService.getRetrospectionTrackerConfigs();
+    const trackerAvailability = getRetrospectionTrackerAvailability(
+      trackerConfigs.windowActivityMonitor,
+      trackerConfigs.userInputMonitor,
+      trackerConfigs.experienceSampling
+    );
+    const errors: MonthlyRetrospectionSection[] = [];
+
+    let workSchedule: WorkHoursDto | null = null;
+    try {
+      const settings = await Settings.findOneBy({ onlyOneEntityShouldExist: 1 });
+      if (studyConfig.trackers.enabledWorkHours && settings?.enabledWorkHours) {
+        workSchedule = await this.workScheduleService.getWorkSchedule();
+      }
+    } catch (error) {
+      LOG.error('Error loading work hours for the monthly retrospection', error);
+      errors.push('workHours');
+    }
+
+    // Self-reports load first: their prompt times define the hour described before each answer.
+    // Patterns are tested over the selected month and the months before it, so those load too.
+    const patternMonths = Array.from({ length: SELF_REPORT_PATTERN_MONTHS }, (_, index) =>
+      shiftMonthKey(month, index - SELF_REPORT_PATTERN_MONTHS + 1)
+    );
+    const monthDateKeys = getMonthDateKeys(month);
+    const patternStartKeys = getMonthDateKeys(patternMonths[0]);
+    let allSelfReports: ExperienceSamplingDto[] = [];
+    if (trackerAvailability.selfReportsEnabled && monthDateKeys.length && patternStartKeys.length) {
+      try {
+        allSelfReports = await this.experienceSamplingService.getExperienceSamplingDtosForRange({
+          start: getRetrospectionWorkdayRange(patternStartKeys[0]).start,
+          end: getRetrospectionWorkdayRange(monthDateKeys[monthDateKeys.length - 1]).end
+        });
+      } catch (error) {
+        LOG.error('Error loading self-reports for the monthly retrospection', error);
+        errors.push('selfReports');
+      }
+    }
+    const monthStart = monthDateKeys.length
+      ? getRetrospectionWorkdayRange(monthDateKeys[0]).start.getTime()
+      : Infinity;
+    const selfReports = allSelfReports.filter(
+      (report) => new Date(report.promptedAt).getTime() >= monthStart
+    );
+    const selfReportQuestions = buildMonthlySelfReportQuestions(selfReports);
+    const promptTimesByDate = getAnsweredLikertPromptTimesByDate(allSelfReports);
+    const loadMonth = (monthKey: string) =>
+      getMonthlyDailyAggregates(monthKey, workSchedule, new Date(), promptTimesByDate);
+
+    const [days, previousDays, earlierDays] = trackerAvailability.activityInsightsEnabled
+      ? await Promise.all([
+          loadMonth(month),
+          loadMonth(shiftMonthKey(month, -1)).catch((error) => {
+            LOG.error('Error loading the previous month for the monthly retrospection', error);
+            errors.push('previousMonth');
+            return null;
+          }),
+          // Only needed for the self-report patterns.
+          allSelfReports.length
+            ? loadMonth(patternMonths[0]).catch((error) => {
+                LOG.error('Error loading earlier months for the self-report patterns', error);
+                errors.push('selfReports');
+                return [];
+              })
+            : Promise.resolve([])
+        ]).catch((error) => {
+          LOG.error('Error loading the monthly retrospection activities', error);
+          errors.push('activities');
+          return [[], null, []] as const;
+        })
+      : ([[], null, []] as const);
+
+    // For the month in progress, compare with the same days of the previous month.
+    const previousMonth = previousDays
+      ? summarizeMonth(
+          shiftMonthKey(month, -1),
+          previousDays,
+          month === formatMonthKey(new Date()) ? new Date().getDate() : null
+        )
+      : null;
+    const patternContexts = [...earlierDays, ...(previousDays ?? []), ...days].flatMap(
+      (day) => day.selfReportContexts
+    );
+    const selfReportPatterns =
+      allSelfReports.length && patternContexts.length
+        ? {
+            fromMonth: patternMonths[0],
+            toMonth: month,
+            questions: buildMonthlySelfReportQuestions(allSelfReports),
+            contexts: patternContexts
+          }
+        : null;
+
+    return {
+      month,
+      days: [...days],
+      // Too few tracked days (e.g. the month tracking started) would make every comparison misleading.
+      previousMonth:
+        previousMonth && previousMonth.workdays >= MIN_COMPARISON_WORKDAYS ? previousMonth : null,
+      workSchedule,
+      selfReportQuestions,
+      selfReportPatterns,
+      keyDetailsEnabled: studyConfig.trackers.userInputTracker.collectKeyDetails === true,
+      trackerAvailability,
+      errors
     };
   }
 

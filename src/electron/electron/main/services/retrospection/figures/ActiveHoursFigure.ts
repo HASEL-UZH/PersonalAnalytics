@@ -7,36 +7,41 @@ export function buildActiveHoursFigure(workdayData: RetrospectionWorkdayData): A
   return { activeDurationMs: workdayData.activeMinutes.size * 60_000 };
 }
 
-export function buildLongestActivePeriodFigure(workdayData: RetrospectionWorkdayData): TimeActive {
-  let longest: TimeActive = { from: new Date(), to: new Date(), duration: -1 };
-  let periodStart: number | undefined;
+/**
+ * Finds the longest run of consecutive active minute indexes. Works for any range length, so it
+ * covers 23/25-hour DST workdays as well as longer ranges. The earliest run wins on ties.
+ */
+export function findLongestActiveMinuteRun(
+  activeMinutes: Set<number>
+): { start: number; end: number } | null {
+  const minutes = Array.from(activeMinutes).sort((a, b) => a - b);
+  let longest: { start: number; end: number } | null = null;
+  let runStart: number | undefined;
 
-  for (let minute = 0; minute < 24 * 60; minute++) {
-    if (workdayData.activeMinutes.has(minute) && periodStart === undefined) {
-      periodStart = minute;
-    } else if (!workdayData.activeMinutes.has(minute) && periodStart !== undefined) {
-      const duration = minute - periodStart;
-      if (duration > longest.duration) {
-        longest = {
-          from: getDateFromWorkdayMinuteIndex(periodStart, workdayData.workdayStart),
-          to: getDateFromWorkdayMinuteIndex(minute, workdayData.workdayStart),
-          duration
-        };
+  minutes.forEach((minute, index) => {
+    runStart ??= minute;
+    const next = minutes[index + 1];
+    if (next !== minute + 1) {
+      const run = { start: runStart, end: minute + 1 };
+      if (!longest || run.end - run.start > longest.end - longest.start) {
+        longest = run;
       }
-      periodStart = undefined;
+      runStart = undefined;
     }
-  }
-
-  if (periodStart !== undefined) {
-    const duration = 24 * 60 - periodStart;
-    if (duration > longest.duration) {
-      longest = {
-        from: getDateFromWorkdayMinuteIndex(periodStart, workdayData.workdayStart),
-        to: getDateFromWorkdayMinuteIndex(24 * 60, workdayData.workdayStart),
-        duration
-      };
-    }
-  }
+  });
 
   return longest;
+}
+
+export function buildLongestActivePeriodFigure(workdayData: RetrospectionWorkdayData): TimeActive {
+  const run = findLongestActiveMinuteRun(workdayData.activeMinutes);
+  if (!run) {
+    return { from: new Date(), to: new Date(), duration: -1 };
+  }
+
+  return {
+    from: getDateFromWorkdayMinuteIndex(run.start, workdayData.workdayStart),
+    to: getDateFromWorkdayMinuteIndex(run.end, workdayData.workdayStart),
+    duration: run.end - run.start
+  };
 }

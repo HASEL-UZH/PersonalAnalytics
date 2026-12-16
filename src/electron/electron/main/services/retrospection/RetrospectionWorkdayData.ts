@@ -30,6 +30,21 @@ export interface RetrospectionWorkdayData {
   workdayStart: Date;
 }
 
+/** A user-input minute counts as active when any input happened; all-zero minutes are idle. */
+export function isActiveUserInputEntry(entry: {
+  clickTotal?: number | null;
+  keysTotal?: number | null;
+  movedDistance?: number | null;
+  scrollDelta?: number | null;
+}): boolean {
+  return (
+    (entry.clickTotal ?? 0) > 0 ||
+    (entry.keysTotal ?? 0) > 0 ||
+    (entry.scrollDelta ?? 0) > 0 ||
+    (entry.movedDistance ?? 0) > 0
+  );
+}
+
 export async function getActiveMinutesForWorkday(
   workdayRange: RetrospectionWorkdayRange
 ): Promise<Set<number>> {
@@ -48,12 +63,7 @@ export async function getActiveMinutesForWorkday(
 
   const activeMinutes = new Set<number>();
   userInput.forEach((entry) => {
-    if (
-      (entry.clickTotal ?? 0) > 0 ||
-      (entry.keysTotal ?? 0) > 0 ||
-      (entry.scrollDelta ?? 0) > 0 ||
-      (entry.movedDistance ?? 0) > 0
-    ) {
+    if (isActiveUserInputEntry(entry)) {
       const minuteIndex = getWorkdayMinuteIndex(
         parseSqliteUtcDateTime(entry.tsStart),
         workdayRange.start
