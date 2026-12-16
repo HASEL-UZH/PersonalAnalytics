@@ -5,7 +5,9 @@ module.exports = {
   asarUnpack: [
     'node_modules/better_sqlite3/**',
     'node_modules/sqlite3/**',
-    'node_modules/extract-file-icon/**'
+    'node_modules/extract-file-icon/**',
+    // macOS active window helper, spawned as a child process (see PA.WindowsActivityTracker)
+    'node_modules/windows-activity-tracker/bin/**'
   ],
   directories: {
     output: 'release/${version}'
