@@ -10,7 +10,12 @@ import type {
   RetrospectionDailyAggregate,
   SelfReportContext
 } from './monthlyTypes';
-import { formatHourKey, MIN_SELF_REPORT_ANSWERS, WEEKDAY_SHORT_LABELS } from './monthly';
+import {
+  formatHourKey,
+  MIN_SELF_REPORT_ANSWERS,
+  NON_ACTIVITY_GROUPS,
+  WEEKDAY_SHORT_LABELS
+} from './monthly';
 import { mannWhitneyU } from './statistics';
 import { formatDurationShort } from './utils';
 
@@ -26,7 +31,6 @@ const WEEKDAY_LONG_LABELS = [
 
 /** Buckets with fewer answers than this are not shown, to avoid over-reading a few answers. */
 export const MIN_ANSWERS_PER_BUCKET = 3;
-const NON_ACTIVITY_GROUPS = new Set(['Other', 'Idle']);
 
 export interface RatingBucket {
   key: string;

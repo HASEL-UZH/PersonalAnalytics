@@ -18,6 +18,7 @@ import {
   isRegularHourCell,
   getVisibleWeekdays,
   getVisitSummary,
+  NON_ACTIVITY_GROUPS,
   sumGroupDurations
 } from '../../../utils/retrospection/monthly';
 import {
@@ -127,7 +128,7 @@ const weekdayProfiles = computed(() =>
 );
 const weekdayGroupOrder = computed(() =>
   Object.entries(groupTotals.value)
-    .filter(([group, durationMs]) => durationMs > 0 && group !== 'Other' && group !== 'Idle')
+    .filter(([group, durationMs]) => durationMs > 0 && !NON_ACTIVITY_GROUPS.has(group))
     .sort((a, b) => b[1] - a[1])
     .map(([group]) => group)
 );

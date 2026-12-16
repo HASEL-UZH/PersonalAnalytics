@@ -191,9 +191,6 @@ export function buildActivityBreakdown(
   return visibleActivities;
 }
 
-/**
- * Compact duration for monthly figures: whole hours from one hour on ("141 hrs"), minutes below.
- */
 /** Durations from one hour on with one decimal (e.g. "2.4 hrs"), shorter ones in minutes. */
 export function formatDurationOneDecimal(durationInMs: number): string {
   if (!Number.isFinite(durationInMs) || durationInMs < 60 * 60_000) {
@@ -202,6 +199,9 @@ export function formatDurationOneDecimal(durationInMs: number): string {
   return `${(durationInMs / (60 * 60_000)).toFixed(1)} hrs`;
 }
 
+/**
+ * Compact duration for monthly figures: whole hours from one hour on ("141 hrs"), minutes below.
+ */
 export function formatDurationShort(durationInMs: number): string {
   if (!Number.isFinite(durationInMs) || durationInMs < 60 * 60_000) {
     return formatDuration(durationInMs);
