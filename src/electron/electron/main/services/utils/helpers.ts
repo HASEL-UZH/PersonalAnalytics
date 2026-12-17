@@ -12,6 +12,12 @@ export const is: Is = {
   windows: process.platform === 'win32'
 };
 
+/**
+ * After this long without keyboard or mouse input, the user counts as away from the computer, so
+ * prompts and notifications wait instead of appearing at an empty desk.
+ */
+export const USER_AWAY_AFTER_SECONDS = 10 * 60;
+
 export function generateAlphaNumericString(length: number = 0): string {
   if (length <= 0) {
     throw new Error('Length must be greater than 0');

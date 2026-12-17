@@ -7,6 +7,7 @@ import { powerMonitor } from 'electron';
 import { WorkScheduleService } from '../WorkScheduleService'
 import studyConfig from '../../../../shared/study.config'
 import { DataSource } from 'typeorm';
+import { USER_AWAY_AFTER_SECONDS } from '../utils/helpers';
 
 const LOG = getMainLogger('ExperienceSamplingTracker');
 
@@ -131,9 +132,9 @@ export class ExperienceSamplingTracker implements Tracker {
 
     this.forcedExperienceSamplingJob = schedule.scheduleJob(nextInvocation, async () => {
       const systemIdleState: 'active' | 'idle' | 'locked' | 'unknown' =
-        powerMonitor.getSystemIdleState(10 * 60);
+        powerMonitor.getSystemIdleState(USER_AWAY_AFTER_SECONDS);
       LOG.debug(
-        `scheduleNextForcedExperienceSamplingJob(): System idle state: ${systemIdleState}, assuming idle after 10 minutes of inactivity`
+        `scheduleNextForcedExperienceSamplingJob(): System idle state: ${systemIdleState}, assuming idle after ${USER_AWAY_AFTER_SECONDS / 60} minutes of inactivity`
       );
 
       const systemIdleTimeInSeconds: number = powerMonitor.getSystemIdleTime();

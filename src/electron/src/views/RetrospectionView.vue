@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import {
   Activity,
   DataPointType,
@@ -31,8 +32,25 @@ import {
 } from '../../shared/retrospection/Workday';
 
 const isLoading = ref(false);
-const viewMode = ref<'day' | 'month'>('day');
-const selectedMonth = ref(formatMonthKey(new Date()));
+// `?month=YYYY-MM` opens the monthly view of that month, e.g. from the monthly notification.
+const route = useRoute();
+function getRequestedMonth(): string | null {
+  const month = route.query.month;
+  return typeof month === 'string' && /^\d{4}-\d{2}$/.test(month) ? month : null;
+}
+const initialMonth = getRequestedMonth();
+const viewMode = ref<'day' | 'month'>(initialMonth ? 'month' : 'day');
+const selectedMonth = ref(initialMonth ?? formatMonthKey(new Date()));
+// An open window may get a new month without a reload (only the URL fragment changes).
+watch(
+  () => route.query.month,
+  () => {
+    const month = getRequestedMonth();
+    if (!month) return;
+    selectedMonth.value = month;
+    viewMode.value = 'month';
+  }
+);
 const selectedDay = ref(formatDateInputValue(new Date()));
 const timezoneVersion = ref(0);
 const allWindowActivities = ref<ActivitySessions[]>([]);
