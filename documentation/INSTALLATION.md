@@ -1,5 +1,5 @@
 # Installation & Usage as User
-Anyone may install PersonalAnalytics on their Windows or macOS device to non-intrusively collect computer interaction data, and analyze their activity, time spent and work habits for themselves. In the future, once we'll re-introduce the Retrospection (i.e. visualizations of the collected and self-reported data), it will be much easier to gain insights again.
+Anyone may install PersonalAnalytics on their Windows or macOS device to non-intrusively collect computer interaction data, and analyze their activity, time spent and work habits for themselves. The [Retrospection](#retrospection) visualizes the collected and self-reported data to make it easy to gain insights.
 
 ## How to install PersonalAnalytics on Windows
 1. Visit https://hasel.dev/pa (or use the link provided to you by the researchers)
@@ -44,6 +44,17 @@ The onboarding guide as well as about page of the app explain the purpose of the
 ### Experience Sampling
 In case the researchers enabled it, it might occasionally show an a self-reporting question that you can answer, or skip.
 <img width="387" alt="image" src="https://github.com/HASEL-UZH/PersonalAnalytics/assets/5212692/26f4f706-76e3-4369-8b9d-cc22f48b0827">
+
+### Retrospection
+In case the researchers enabled it, you can open the Retrospection via "Retrospection" in the taskbar (on Windows) or menubar (on macOS) to reflect on how you spent your time. The daily view shows your activities over the day, top apps, websites and window titles, and your self-reports. The monthly view summarizes your active time, typical work hours, time spent on distractions and collaboration, and compares them to the previous month. All visualizations are created locally on your computer.
+
+**Daily Retrospection**
+
+<img width="600" alt="Daily retrospection of PersonalAnalytics" src="images/retrospection_daily.png">
+
+**Monthly Retrospection**
+
+<img width="600" alt="Monthly retrospection of PersonalAnalytics" src="images/retrospection_monthly.png">
 
 ### Accessing the App
 In the taskbar (on Windows) or the menubar (on macOS), you can access all the necessary features, such as opening the About page, exporting your data, accessing the locally stored data, or receiving help.
