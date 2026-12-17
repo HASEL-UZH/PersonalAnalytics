@@ -333,7 +333,10 @@ describe('monthly self-reports and summaries', () => {
       groupDurationsMs: { Email: 30 * 60_000, SocialMedia: 29 * 60_000, Development: 60_000 },
       distractionMs: 29 * 60_000,
       collaborationMs: 30 * 60_000,
-      outsideWorkHoursMs: 60 * 60_000
+      outsideWorkHoursMs: 60 * 60_000,
+      outsideWorkHoursDays: 1,
+      scheduledWorkdayCount: 1,
+      scheduledWorkdayActiveMs: 60 * 60_000
     });
   });
 });

@@ -90,6 +90,11 @@ export interface RetrospectionMonthSummary {
   distractionMs: number;
   collaborationMs: number;
   outsideWorkHoursMs: number | null;
+  /** Days with any activity outside the work hours. */
+  outsideWorkHoursDays: number;
+  /** Workdays per the work schedule without days off (see `getScheduledWorkdays`), and their activity. */
+  scheduledWorkdayCount: number;
+  scheduledWorkdayActiveMs: number;
 }
 
 export interface MonthlySelfReportDailyMean {

@@ -10,6 +10,7 @@ import {
   getVisibleWeekdays,
   getRegularDays,
   getRegularGridBounds,
+  getScheduledWorkdays,
   getTypicalDaySpan,
   isRegularHourCell,
   getVisitSummary
@@ -194,7 +195,10 @@ describe('monthly derivations', () => {
         groupDurationsMs: { Development: 2 * HOUR, Email: 2 * HOUR },
         distractionMs: 0,
         collaborationMs: 2 * HOUR,
-        outsideWorkHoursMs: null
+        outsideWorkHoursMs: null,
+        outsideWorkHoursDays: 0,
+        scheduledWorkdayCount: 0,
+        scheduledWorkdayActiveMs: 0
       }
     );
     expect(deltas.Development).toBeCloseTo(25);
@@ -328,4 +332,21 @@ test('pattern grids only widen for regularly active hours and weekends', () => {
   const bounds = getRegularGridBounds(days, [1, 2, 3, 4, 5, 6, 0], [7, 26], null);
   expect(bounds.hourRange).toEqual([7, 17]);
   expect(bounds.weekdays).toEqual([1, 2, 3, 4, 5]);
+});
+
+test('averages workdays per the work schedule, without days off', () => {
+  const days = [
+    day('2026-05-11', { activeDurationMs: 8 * HOUR, isWorkingDay: true }),
+    day('2026-05-12', { activeDurationMs: 7 * HOUR, isWorkingDay: true }),
+    // A quick check on a vacation day and some weekend work.
+    day('2026-05-13', { activeDurationMs: 0.2 * HOUR, isWorkingDay: true }),
+    day('2026-05-16', { activeDurationMs: 3 * HOUR, isWorkingDay: false })
+  ];
+  expect(getScheduledWorkdays(days).map((entry) => entry.date)).toEqual([
+    '2026-05-11',
+    '2026-05-12'
+  ]);
+  // Without a work schedule, all regular days count.
+  const withoutSchedule = days.map((entry) => ({ ...entry, isWorkingDay: null }));
+  expect(getScheduledWorkdays(withoutSchedule)).toHaveLength(3);
 });

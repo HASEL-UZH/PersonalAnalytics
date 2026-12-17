@@ -31,6 +31,7 @@ import {
   COLLABORATION_ACTIVITY_GROUPS,
   DISTRACTION_ACTIVITY_GROUPS
 } from '../../../src/utils/retrospection/utils';
+import { getScheduledWorkdays } from '../../../src/utils/retrospection/monthly';
 
 const LOG = getMainLogger('MonthlyRetrospectionService');
 
@@ -186,6 +187,7 @@ export function summarizeMonth(
       ? allDays
       : allDays.filter((day) => Number(day.date.slice(8, 10)) <= throughDayOfMonth);
   const groupDurationsMs: Record<string, number> = {};
+  const scheduledWorkdays = getScheduledWorkdays(days);
   let outsideWorkHoursMs: number | null = null;
   days.forEach((day) => {
     Object.entries(day.groupDurationsMs).forEach(([group, durationMs]) => {
@@ -207,6 +209,9 @@ export function summarizeMonth(
     groupDurationsMs,
     distractionMs: sumGroups(DISTRACTION_ACTIVITY_GROUPS),
     collaborationMs: sumGroups(COLLABORATION_ACTIVITY_GROUPS),
-    outsideWorkHoursMs
+    outsideWorkHoursMs,
+    outsideWorkHoursDays: days.filter((day) => (day.outsideWorkHoursMs ?? 0) > 0).length,
+    scheduledWorkdayCount: scheduledWorkdays.length,
+    scheduledWorkdayActiveMs: scheduledWorkdays.reduce((sum, day) => sum + day.activeDurationMs, 0)
   };
 }

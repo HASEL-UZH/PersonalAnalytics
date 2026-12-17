@@ -295,6 +295,16 @@ export function getRegularDays(days: RetrospectionDailyAggregate[]): Retrospecti
   return activeDays.filter((day) => day.activeDurationMs >= threshold);
 }
 
+/**
+ * Days that count as workdays for averages: working days per the work schedule (all days without
+ * one), leaving out days off by the same rule as `getRegularDays` (e.g. a quick check on vacation).
+ */
+export function getScheduledWorkdays(
+  days: RetrospectionDailyAggregate[]
+): RetrospectionDailyAggregate[] {
+  return getRegularDays(days).filter((day) => day.isWorkingDay !== false);
+}
+
 export function buildWeekdayProfile(
   days: RetrospectionDailyAggregate[],
   weekdays: number[]

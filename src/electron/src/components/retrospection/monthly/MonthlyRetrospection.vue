@@ -12,6 +12,7 @@ import {
   getGroupShareDeltas,
   getHourRange,
   getRegularGridBounds,
+  getScheduledWorkdays,
   getMonthlyKpis,
   getOutsideWorkHoursSummary,
   getTypicalDaySpan,
@@ -211,6 +212,10 @@ const breakdownInfo = computed(() =>
       : ''
   ].join('\n')
 );
+const TYPICAL_DAY_INFO = [
+  'The median time of your first and last activity on the computer.',
+  'Only regular workdays count: days off with just a quick check are left out.'
+].join('\n');
 const WEEKDAY_PROFILE_INFO = [
   'Average active time on each weekday, split by activity.',
   'Days with only a little activity (less than 30% of your typical day, e.g. a holiday with a quick email check) are left out, so they do not pull the average down.',
@@ -256,6 +261,38 @@ function formatPercent(value: number): string {
 function relativeChange(current: number, previous: number | null | undefined): number | null {
   return previous ? (current - previous) / previous : null;
 }
+
+// The highlight tiles lead with averages per day; their changes compare averages too.
+const scheduledWorkdays = computed(() => getScheduledWorkdays(days.value));
+const activePerWorkdayMs = computed(() =>
+  scheduledWorkdays.value.length
+    ? scheduledWorkdays.value.reduce((sum, day) => sum + day.activeDurationMs, 0) /
+      scheduledWorkdays.value.length
+    : 0
+);
+const activePerDayChange = computed(() => {
+  const previous = previousMonth.value;
+  return relativeChange(
+    activePerWorkdayMs.value,
+    previous?.scheduledWorkdayCount
+      ? previous.scheduledWorkdayActiveMs / previous.scheduledWorkdayCount
+      : null
+  );
+});
+const outsidePerDayMs = computed(() =>
+  outsideWorkHours.value.dayCount
+    ? outsideWorkHours.value.totalMs / outsideWorkHours.value.dayCount
+    : 0
+);
+const outsidePerDayChange = computed(() => {
+  const previous = previousMonth.value;
+  return relativeChange(
+    outsidePerDayMs.value,
+    previous?.outsideWorkHoursMs && previous.outsideWorkHoursDays
+      ? previous.outsideWorkHoursMs / previous.outsideWorkHoursDays
+      : null
+  );
+});
 
 function shareDelta(currentShare: number, previousMs: number | undefined): number | null {
   const previousActiveMs = previousMonth.value?.activeDurationMs;
@@ -417,54 +454,46 @@ onMounted(loadData);
         <div v-if="showActivityInsights || selfReportPeak" class="kpi-grid">
           <div v-if="showActivityInsights" class="tile">
             <div class="tile-label">Active on the computer</div>
-            <!-- The change sits next to the value and wraps below it when the tile is narrow. -->
             <div class="value-row">
-              <span class="tile-value">{{ formatDurationShort(kpis.activeDurationMs) }}</span>
-              <ChangeBadge
-                v-if="
-                  relativeChange(kpis.activeDurationMs, previousMonth?.activeDurationMs) !== null
-                "
-                :value="relativeChange(kpis.activeDurationMs, previousMonth?.activeDurationMs)!"
-                :comparison-label="comparisonLabel"
-              />
+              <span class="tile-value">{{
+                scheduledWorkdays.length ? formatDurationOneDecimal(activePerWorkdayMs) : '–'
+              }}</span>
+              <span class="text-sm">per workday</span>
+            </div>
+            <div v-if="activePerDayChange !== null">
+              <ChangeBadge :value="activePerDayChange" :comparison-label="comparisonLabel" />
             </div>
             <div class="tile-note">
-              across {{ kpis.activeDays }} {{ kpis.activeDays === 1 ? 'day' : 'days' }} ·
-              {{ formatDurationShort(kpis.averageActiveMsPerActiveDay) }} per day
+              on {{ scheduledWorkdays.length }}
+              {{ scheduledWorkdays.length === 1 ? 'workday' : 'workdays' }} ·
+              {{ formatDurationShort(kpis.activeDurationMs) }} in total this month
             </div>
           </div>
 
           <div v-if="showWorkHoursSection" class="tile">
             <div class="tile-label">Outside your work hours</div>
             <div class="value-row">
-              <span class="tile-value">
-                {{
-                  outsideWorkHours.dayCount ? formatDurationShort(outsideWorkHours.totalMs) : 'None'
-                }}
-              </span>
+              <span class="tile-value">{{
+                outsideWorkHours.dayCount ? formatDurationOneDecimal(outsidePerDayMs) : 'None'
+              }}</span>
+              <span v-if="outsideWorkHours.dayCount" class="text-sm">per day</span>
+            </div>
+            <div v-if="outsidePerDayChange !== null">
               <ChangeBadge
-                v-if="
-                  relativeChange(outsideWorkHours.totalMs, previousMonth?.outsideWorkHoursMs) !==
-                  null
-                "
-                :value="
-                  relativeChange(outsideWorkHours.totalMs, previousMonth?.outsideWorkHoursMs)!
-                "
+                :value="outsidePerDayChange"
                 sentiment="lowerIsBetter"
                 :comparison-label="comparisonLabel"
               />
             </div>
             <div class="tile-note">
               <template v-if="outsideWorkHours.dayCount">
-                on {{ outsideWorkHours.dayCount }}
+                {{ formatDurationShort(outsideWorkHours.totalMs) }} in total on
+                {{ outsideWorkHours.dayCount }}
                 {{ outsideWorkHours.dayCount === 1 ? 'day' : 'days'
                 }}<template v-if="outsideWorkHours.nonWorkingDayCount">
                   ({{ outsideWorkHours.nonWorkingDayCount }}
                   {{ outsideWorkHours.nonWorkingDayCount === 1 ? 'day' : 'days' }} off)</template
                 >
-                · avg.
-                {{ formatDurationShort(outsideWorkHours.totalMs / outsideWorkHours.dayCount) }}
-                per day
               </template>
               <template v-else>You stayed within your work hours</template>
             </div>
@@ -485,11 +514,14 @@ onMounted(loadData);
           </div>
 
           <div v-if="showActivityInsights && typicalDay" class="tile">
-            <div class="tile-label">Your typical day</div>
+            <div class="kpi-header">
+              <span class="tile-label">Your typical day</span>
+              <InfoTip :text="TYPICAL_DAY_INFO" label="About your typical day" />
+            </div>
             <div class="tile-value">
               {{ formatMinuteOfDay(typicalDay.start) }}–{{ formatMinuteOfDay(typicalDay.end) }}
             </div>
-            <div class="tile-note">Median first and last activity, on regular workdays</div>
+            <div class="tile-note">First and last activity</div>
           </div>
         </div>
 
@@ -702,6 +734,12 @@ onMounted(loadData);
   margin-top: 0.25rem;
   font-size: 1.5rem;
   font-weight: 700;
+}
+
+.kpi-header {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
 }
 
 .value-row {
