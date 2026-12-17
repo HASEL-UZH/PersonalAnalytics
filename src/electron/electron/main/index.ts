@@ -47,8 +47,12 @@ if (release().startsWith('6.1')) {
   app.disableHardwareAcceleration();
 }
 
-// Must match the electron-builder appId and run before any window/tray is created.
-app.setAppUserModelId('ch.ifi.hasel.personal-analytics');
+// Must match the electron-builder appId and run before any window/tray is created. Dev runs use
+// their own ID: sharing it would let Windows route the released app's notification clicks to the
+// dev Electron (and show its name and icon on the notifications).
+app.setAppUserModelId(
+  is.dev ? 'ch.ifi.hasel.personal-analytics.dev' : 'ch.ifi.hasel.personal-analytics'
+);
 
 let runningNotification: Notification | null = null;
 
