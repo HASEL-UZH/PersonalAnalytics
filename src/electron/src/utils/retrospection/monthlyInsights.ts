@@ -329,8 +329,12 @@ const CHARACTERS_PER_NOVEL = 500_000;
 const CENTIMETERS_PER_PIXEL = 2.54 / 96;
 /** Lines scrolled per screen height (approximation). */
 const LINES_PER_SCREEN = 40;
-/** Length of a standard soccer field (FIFA recommendation: 105 × 68 m). */
-const SOCCER_FIELD_METERS = 105;
+/** A marathon is 42.195 km. */
+const MARATHON_METERS = 42_195;
+/** The Eiffel Tower is about 330 m tall. */
+const EIFFEL_TOWER_METERS = 330;
+/** Physical height of one screen (approximation for a typical laptop or monitor). */
+const SCREEN_HEIGHT_METERS = 0.3;
 
 export interface GroupInputRate {
   group: string;
@@ -346,11 +350,28 @@ export interface InputInsights {
   pages: number;
   novelShare: number;
   mouseKilometers: number;
-  /** Mouse distance as soccer fields laid end to end. */
-  soccerFields: number;
+  /** Mouse distance in marathons. */
+  marathons: number;
   scrollScreens: number;
+  /** Scrolled screen heights stacked up, in Eiffel Towers. */
+  eiffelTowers: number;
+  /** Backspace and delete keystrokes as pages of text. */
+  pagesErased: number;
   deleteRatio: number | null;
   groupRates: GroupInputRate[];
+}
+
+/**
+ * A playful equivalent: below one as a share ("62% of a marathon"), from one on as a count, with
+ * one decimal below ten ("1.5 novels") and whole numbers from ten on ("12 pages").
+ */
+export function formatEquivalent(
+  value: number,
+  { singular, plural, ofOne }: { singular: string; plural: string; ofOne: string }
+): string {
+  if (value < 1) return `${Math.max(1, Math.round(value * 100))}% of ${ofOne}`;
+  const rounded = value < 10 ? Math.round(value * 10) / 10 : Math.round(value);
+  return `${rounded.toLocaleString('en-US')} ${rounded === 1 ? singular : plural}`;
 }
 
 export function buildInputInsights(days: RetrospectionDailyAggregate[]): InputInsights {
@@ -387,8 +408,11 @@ export function buildInputInsights(days: RetrospectionDailyAggregate[]): InputIn
     pages: totals.keysTotal / CHARACTERS_PER_PAGE,
     novelShare: totals.keysTotal / CHARACTERS_PER_NOVEL,
     mouseKilometers: (totals.movedDistance * CENTIMETERS_PER_PIXEL) / 100_000,
-    soccerFields: (totals.movedDistance * CENTIMETERS_PER_PIXEL) / 100 / SOCCER_FIELD_METERS,
+    marathons: (totals.movedDistance * CENTIMETERS_PER_PIXEL) / 100 / MARATHON_METERS,
     scrollScreens: totals.scrollDelta / LINES_PER_SCREEN,
+    eiffelTowers:
+      ((totals.scrollDelta / LINES_PER_SCREEN) * SCREEN_HEIGHT_METERS) / EIFFEL_TOWER_METERS,
+    pagesErased: totals.keysDelete / CHARACTERS_PER_PAGE,
     deleteRatio: keysWithDetails ? totals.keysDelete / keysWithDetails : null,
     groupRates: Array.from(groupTotals.entries())
       .filter(([group, entry]) => entry.activeMinutes >= 30 && !NON_ACTIVITY_GROUPS.has(group))

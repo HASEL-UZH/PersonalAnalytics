@@ -30,7 +30,7 @@ import {
  * Hour-of-day × weekday grid. In `activity` mode, each regularly active cell (see
  * `isRegularHourCell`) is colored by the activity group with the most time; other cells stay empty.
  * In `value` mode, cells use a
- * sequential ramp of `averageValue` (e.g. keystrokes). With a work schedule, a blue outline marks the
+ * sequential ramp of `averageValue` (e.g. keystrokes). With a work schedule, an outline marks the
  * work hours in each weekday column.
  */
 const props = defineProps({
@@ -266,7 +266,8 @@ function onCellEnter(event: Event, cell: HourWeekdayCell) {
   left: 0;
   right: 0;
   box-sizing: border-box;
-  border: 0 solid #007acc;
+  /* Neutral, so it never looks like one of the activity colors (dark: near-white). */
+  border: 0 solid #262626;
   border-left-width: 2px;
   border-right-width: 2px;
   pointer-events: none;
@@ -276,14 +277,14 @@ function onCellEnter(event: Event, cell: HourWeekdayCell) {
   display: inline-block;
   width: 12px;
   height: 12px;
-  border: 2px solid #007acc;
+  border: 2px solid #262626;
   border-radius: 3px;
 }
 
 @media (prefers-color-scheme: dark) {
   .work-frame,
   .legend-work-frame {
-    border-color: #38bdf8;
+    border-color: #f5f5f5;
   }
 }
 

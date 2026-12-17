@@ -2,9 +2,10 @@
 import { computed, type PropType } from 'vue';
 import type { WorkHoursDto } from '../../../../shared/dto/WorkHoursDto';
 import type { RetrospectionDailyAggregate } from '../../../utils/retrospection/monthlyTypes';
-import { buildInputInsights } from '../../../utils/retrospection/monthlyInsights';
+import { buildInputInsights, formatEquivalent } from '../../../utils/retrospection/monthlyInsights';
 import { buildHourWeekdayGrid } from '../../../utils/retrospection/monthly';
 import { ACTIVITY_LABELS, getActivityGroupColor } from '../../../utils/retrospection/utils';
+import FunIcon from './FunIcon.vue';
 import HourWeekdayHeatmap from './HourWeekdayHeatmap.vue';
 import InfoTip from './InfoTip.vue';
 import { formatCompactNumber } from './chartHelpers';
@@ -29,17 +30,28 @@ const KEYSTROKES_INFO = [
 const MOUSE_INFO = [
   'Estimated from the pixels your pointer moved, assuming a typical screen (96 pixels per inch).',
   'The real distance depends on your screen size and scaling.',
-  'A soccer field is 105 m long.'
+  'A marathon is 42.195 km.'
 ].join('\n');
-const SCROLL_INFO = 'Estimated from the scrolled lines, assuming about 40 lines per screen.';
+const SCROLL_INFO = [
+  'Estimated from the scrolled lines, assuming about 40 lines and 30 cm per screen height.',
+  'The Eiffel Tower is about 330 m tall.'
+].join('\n');
 const DELETE_INFO = [
-  'Share of your keystrokes that were backspace or delete.',
+  'Backspace and delete keystrokes, as pages of about 1,800 characters. The percentage is their share of all your keystrokes.',
   'A high share can mean careful editing or refactoring, not only less focus.'
 ].join('\n');
+const NOVELS = { singular: 'novel', plural: 'novels', ofOne: 'a novel' };
+const MARATHONS = { singular: 'marathon', plural: 'marathons', ofOne: 'a marathon' };
+const EIFFEL_TOWERS = {
+  singular: 'Eiffel Tower',
+  plural: 'Eiffel Towers',
+  ofOne: 'the Eiffel Tower'
+};
+const PAGES = { singular: 'page', plural: 'pages', ofOne: 'a page' };
 const TYPING_INFO = [
   'Average number of keystrokes in each hour of the day, per weekday.',
   'The darker a cell, the more you typed in that hour.',
-  'The blue outline marks your work hours.'
+  'The outline marks your work hours.'
 ].join('\n');
 const RATES_INFO = [
   'How much you type and click per minute while doing each activity, e.g. coding is usually keyboard-heavy and browsing mouse-heavy.',
@@ -69,16 +81,19 @@ function formatNumber(value: number, digits = 0): string {
 
 <template>
   <div class="space-y-5">
+    <!-- Playful equivalents: the comparison leads, the measured value follows in gray. -->
     <div class="fun-grid">
       <div class="tile">
         <div class="tile-header">
           <span class="tile-label">Keystrokes</span>
           <InfoTip :text="KEYSTROKES_INFO" label="About keystrokes" />
         </div>
-        <div class="tile-value">{{ formatCompactNumber(insights.keysTotal) }}</div>
-        <div class="tile-note">
-          as much as ≈ {{ formatNumber(insights.pages) }} pages of text, or
-          {{ formatNumber(insights.novelShare * 100) }}% of a novel
+        <div class="fun-body">
+          <div class="min-w-0">
+            <div class="fun-value">{{ formatEquivalent(insights.novelShare, NOVELS) }}</div>
+            <div class="tile-note">{{ formatCompactNumber(insights.keysTotal) }} keystrokes</div>
+          </div>
+          <FunIcon name="book" class="fun-icon" />
         </div>
       </div>
       <div class="tile">
@@ -86,10 +101,12 @@ function formatNumber(value: number, digits = 0): string {
           <span class="tile-label">Mouse distance</span>
           <InfoTip :text="MOUSE_INFO" label="About mouse distance" />
         </div>
-        <div class="tile-value">≈ {{ formatNumber(insights.mouseKilometers, 1) }} km</div>
-        <div class="tile-note">
-          the length of {{ formatNumber(insights.soccerFields) }} soccer
-          {{ Math.round(insights.soccerFields) === 1 ? 'field' : 'fields' }}
+        <div class="fun-body">
+          <div class="min-w-0">
+            <div class="fun-value">{{ formatEquivalent(insights.marathons, MARATHONS) }}</div>
+            <div class="tile-note">≈ {{ formatNumber(insights.mouseKilometers, 1) }} km moved</div>
+          </div>
+          <FunIcon name="medal" class="fun-icon" />
         </div>
       </div>
       <div class="tile">
@@ -97,17 +114,32 @@ function formatNumber(value: number, digits = 0): string {
           <span class="tile-label">Scrolling</span>
           <InfoTip :text="SCROLL_INFO" label="About scrolling" />
         </div>
-        <div class="tile-value">≈ {{ formatCompactNumber(insights.scrollScreens) }}</div>
-        <div class="tile-note">screen heights scrolled</div>
+        <div class="fun-body">
+          <div class="min-w-0">
+            <div class="fun-value">
+              {{ formatEquivalent(insights.eiffelTowers, EIFFEL_TOWERS) }}
+            </div>
+            <div class="tile-note">
+              ≈ {{ formatCompactNumber(insights.scrollScreens) }} screen heights
+            </div>
+          </div>
+          <FunIcon name="tower" class="fun-icon" />
+        </div>
       </div>
       <div v-if="keyDetailsEnabled && insights.deleteRatio !== null" class="tile">
         <div class="tile-header">
           <span class="tile-label">Backspace &amp; delete</span>
           <InfoTip :text="DELETE_INFO" label="About backspace and delete" />
         </div>
-        <div class="tile-value">{{ (insights.deleteRatio * 100).toFixed(1) }}%</div>
-        <div class="tile-note">
-          of your keystrokes were corrections ({{ formatCompactNumber(insights.keysDelete) }})
+        <div class="fun-body">
+          <div class="min-w-0">
+            <div class="fun-value">{{ formatEquivalent(insights.pagesErased, PAGES) }}</div>
+            <div class="tile-note">
+              {{ formatCompactNumber(insights.keysDelete) }} keystrokes ·
+              {{ (insights.deleteRatio * 100).toFixed(1) }}%
+            </div>
+          </div>
+          <FunIcon name="eraser" class="fun-icon" />
         </div>
       </div>
     </div>
@@ -200,15 +232,30 @@ function formatNumber(value: number, digits = 0): string {
   line-height: 1rem;
 }
 
-.tile-value {
-  margin-top: 0.25rem;
-  font-size: 1.5rem;
-  font-weight: 700;
-}
-
 .tile-note {
   font-size: 0.8rem;
   color: #4b5563;
+}
+
+.fun-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.6rem;
+}
+
+.fun-icon {
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  color: @primary-color;
+}
+
+.fun-value {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.2;
 }
 
 .fun-grid {
@@ -296,6 +343,10 @@ function formatNumber(value: number, digits = 0): string {
 
   .tile-note {
     color: #9ca3af;
+  }
+
+  .fun-icon {
+    color: #38bdf8;
   }
 
   .rate-keys {

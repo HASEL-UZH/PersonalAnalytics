@@ -225,7 +225,7 @@ const HOUR_GRID_INFO = [
   'Each cell is one hour on one weekday.',
   'Its color shows the activity you did most in that hour this month.',
   'Only hours you were regularly active are colored: on at least 2 of those weekdays, and for at least 10 minutes on average.',
-  'The blue outline marks your work hours. Hover over a cell to see the mix.'
+  'The outline marks your work hours. Hover over a cell to see the mix.'
 ].join('\n');
 const VISITS_NOTE =
   'A visit is a stretch of time in these activities; switching between them counts as one visit. Quick checks are visits under 2 minutes.';

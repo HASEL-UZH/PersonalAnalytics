@@ -6,6 +6,7 @@ import type {
 } from '../monthlyTypes';
 import {
   buildInputInsights,
+  formatEquivalent,
   buildSelfReportComparisons,
   buildSelfReportInsights,
   getSelfReportHighlights,
@@ -213,8 +214,10 @@ test('builds input insights with fun equivalents and per-activity rates', () => 
   expect(insights.pages).toBeCloseTo(14000 / 1800);
   expect(insights.deleteRatio).toBeCloseTo(0.05);
   expect(insights.mouseKilometers).toBeCloseTo(0.0254); // 1,000 inches
-  expect(insights.soccerFields).toBeCloseTo(25.4 / 105);
+  expect(insights.marathons).toBeCloseTo(25.4 / 42_195);
   expect(insights.scrollScreens).toBe(10);
+  expect(insights.eiffelTowers).toBeCloseTo((10 * 0.3) / 330);
+  expect(insights.pagesErased).toBeCloseTo(insights.keysDelete / 1800);
   // Activities with less than 30 active minutes are left out.
   expect(insights.groupRates).toEqual([
     { group: 'Development', activeMinutes: 60, keysPerMinute: 100, clicksPerMinute: 1 }
@@ -232,4 +235,14 @@ test('finds when a self-report was answered highest', () => {
   expect(peak?.insights).toBe(insights);
   expect(peak?.weekday?.key).toBe('3');
   expect(getSelfReportPeak([{ ...insights, byWeekday: [], byHour: [] }])).toBeNull();
+});
+
+test('phrases playful equivalents as shares or counts', () => {
+  const novels = { singular: 'novel', plural: 'novels', ofOne: 'a novel' };
+  expect(formatEquivalent(0.62, novels)).toBe('62% of a novel');
+  expect(formatEquivalent(0.001, novels)).toBe('1% of a novel');
+  expect(formatEquivalent(1.04, novels)).toBe('1 novel');
+  expect(formatEquivalent(1.46, novels)).toBe('1.5 novels');
+  expect(formatEquivalent(9.94, novels)).toBe('9.9 novels');
+  expect(formatEquivalent(12.4, novels)).toBe('12 novels');
 });
