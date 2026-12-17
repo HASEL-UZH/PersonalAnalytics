@@ -3,7 +3,7 @@
 
 PersonalAnalytics is a self-monitoring software developed by the [Human Aspects of Software Engineering Lab](https://hasel.dev) of [the University of Zurich](https://www.uzh.ch) to non-intrusively collect computer interaction data and user's self-reports, store it locally on the user's machine, and allow users to voluntarily share a user-defined and potentially obfuscated subset of the data with researchers for scientific purposes.
 
-The monitoring component captures computer interaction data including user input and app & website usage data. Every now and then, a self-reflection question asks the user a question, e.g. about the current stress level or perceived productivity. Since all data is stored locally only (and _not_ automatically uploaded to a server to avoid privacy concerns), a data export component helps the user to decide which data to share and allows it to be obfuscated, before securely sharing it with researchers. In the future, it will add a [retrospection]([url](https://www.andre-meyer.ch/CSCW18)) that will visualize and correlate the automatically collected and manually reported data to help users learn more about how they spend their time, their work habits and how it impacts productivity and time well spent. This software is open source, can be adapted and re-used for researchers' own scientific studies.
+The monitoring component captures computer interaction data including user input and app & website usage data. Every now and then, a self-reflection question asks the user a question, e.g. about the current stress level or perceived productivity. Since all data is stored locally only (and _not_ automatically uploaded to a server to avoid privacy concerns), a data export component helps the user to decide which data to share and allows it to be obfuscated, before securely sharing it with researchers. A daily and monthly [retrospection](https://www.andre-meyer.ch/CSCW18) visualizes the automatically collected and manually reported data to help users learn more about how they spend their time, their work habits and how it impacts productivity and time well spent. This software is open source, can be adapted and re-used for researchers' own scientific studies.
 
 Anyone is welcome to contribute to PersonalAnalytics by extending it with new trackers or improving existing ones. Feel free to use PersonalAnalytics to get insights into your own work habits, or use it for research studies. In case you re-use PersonalAnalytics, ensure to provide proper [attribution as described here](./documentation/RESEARCH.md).
 
@@ -16,7 +16,18 @@ Anyone is welcome to contribute to PersonalAnalytics by extending it with new tr
 [![Release](https://img.shields.io/github/v/release/HASEL-UZH/PersonalAnalytics)](https://github.com/HASEL-UZH/PersonalAnalytics/releases/latest)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-blue)
 
-Anyone may install PersonalAnalytics on their Windows or macOS device to non-intrusively collect computer interaction data, and analyze their activity, time spent and work habits for themselves. In the future, once we'll re-introduce the Retrospection (i.e. visualizations of the collected and self-reported data), it will be much easier to gain insights again.
+Anyone may install PersonalAnalytics on their Windows or macOS device to non-intrusively collect computer interaction data, and analyze their activity, time spent and work habits for themselves. The daily and monthly retrospection visualize the collected and self-reported data to make it easy to gain insights.
+
+<table>
+  <tr>
+    <th>Daily Retrospection</th>
+    <th>Monthly Retrospection</th>
+  </tr>
+  <tr>
+    <td valign="top"><a href="./documentation/images/retrospection_daily.png"><img src="./documentation/images/retrospection_daily.png" alt="Daily retrospection of PersonalAnalytics" width="400"></a></td>
+    <td valign="top"><a href="./documentation/images/retrospection_monthly.png"><img src="./documentation/images/retrospection_monthly.png" alt="Monthly retrospection of PersonalAnalytics" width="400"></a></td>
+  </tr>
+</table>
 
 Learn more about how to [install and use PersonalAnalytics](./documentation/INSTALLATION.md).
 
