@@ -49,7 +49,7 @@ export const TW_CLASS_ACTIVITY_MAPPINGS: Record<string, string> = {
   InstantMessaging: 'red-400',
   WorkRelatedBrowsing: 'green-600',
   WorkUnrelatedBrowsing: 'red-600',
-  SocialMedia: 'red-600',
+  SocialMedia: 'pink-400',
   FileManagement: 'teal-600',
   Other: 'neutral-400',
   Idle: 'neutral-400'
