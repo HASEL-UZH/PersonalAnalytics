@@ -1,23 +1,25 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, type CSSProperties } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import {
   Activity,
-  Color,
   DataPointType,
   type ActiveHoursInsight,
   type ActivitySessions,
   type ChartDataPoint,
-  type PieChartDataPoint,
   type RetrospectionDataSection,
   type TimeActive
 } from '../utils/retrospection/types';
 import {
-  ACTIVITY_LABELS,
+  buildActivityBreakdown,
   formatDuration,
-  getActivityGroupFromActivityName,
-  getTailwindClassFromActivity
+  getTailwindClassFromActivity,
+  sumDurationsByActivityGroup
 } from '../utils/retrospection/utils';
 import StackedBarChart from '../components/StackedBarChart.vue';
+import ActivityBreakdownCard from '../components/retrospection/ActivityBreakdownCard.vue';
+import MonthlyRetrospection from '../components/retrospection/monthly/MonthlyRetrospection.vue';
+import { formatMonthKey } from '../../shared/retrospection/Month';
 import SelfReportTimelineChart from '../components/SelfReportTimelineChart.vue';
 import RetrospectionTopItemsCard from '../components/RetrospectionTopItemsCard.vue';
 import type ExperienceSamplingDto from '../../shared/dto/ExperienceSamplingDto';
@@ -30,6 +32,25 @@ import {
 } from '../../shared/retrospection/Workday';
 
 const isLoading = ref(false);
+// `?month=YYYY-MM` opens the monthly view of that month, e.g. from the monthly notification.
+const route = useRoute();
+function getRequestedMonth(): string | null {
+  const month = route.query.month;
+  return typeof month === 'string' && /^\d{4}-\d{2}$/.test(month) ? month : null;
+}
+const initialMonth = getRequestedMonth();
+const viewMode = ref<'day' | 'month'>(initialMonth ? 'month' : 'day');
+const selectedMonth = ref(initialMonth ?? formatMonthKey(new Date()));
+// An open window may get a new month without a reload (only the URL fragment changes).
+watch(
+  () => route.query.month,
+  () => {
+    const month = getRequestedMonth();
+    if (!month) return;
+    selectedMonth.value = month;
+    viewMode.value = 'month';
+  }
+);
 const selectedDay = ref(formatDateInputValue(new Date()));
 const timezoneVersion = ref(0);
 const allWindowActivities = ref<ActivitySessions[]>([]);
@@ -41,9 +62,6 @@ const topWebsites = ref<ActivitySessions[]>([]);
 const topWindowTitles = ref<ActivitySessions[]>([]);
 const selfReports = ref<ExperienceSamplingDto[]>([]);
 const loadErrors = ref<RetrospectionDataSection[]>([]);
-const ACTIVITY_BREAKDOWN_COVERAGE = 0.9;
-const ACTIVITY_BREAKDOWN_MAX_ITEMS = 6;
-const EXCLUDED_ACTIVITY_BREAKDOWN_GROUPS = new Set(['Other', 'Unknown']);
 const selectedWorkdayRange = computed<RetrospectionWorkdayRange>(() => {
   void timezoneVersion.value;
   return getRetrospectionWorkdayRange(selectedDay.value);
@@ -73,10 +91,6 @@ const SECTION_LABELS: Record<RetrospectionDataSection, string> = {
   dashboard: 'retrospection dashboard'
 };
 const SECTION_ORDER = Object.keys(SECTION_LABELS) as RetrospectionDataSection[];
-
-interface ActivityBreakdownDataPoint extends PieChartDataPoint {
-  percentage: number;
-}
 
 const earliestUserComputerActivity = computed((): number => {
   return (
@@ -198,95 +212,20 @@ const timelineEndDate = computed((): number => {
   return timelineBounds.value?.end ?? selectedWorkdayRange.value.end.getTime();
 });
 
-// Total tracked activity time is the denominator for percentages and the 90% cutoff.
-const activityBreakdownTotalMs = computed((): number => {
-  return (
-    allWindowActivities.value?.reduce((total, activitySession) => {
-      return total + activitySession.totalDurationMs;
-    }, 0) ?? 0
-  );
-});
-
 // Groups raw activities into the same activity categories and colors used by the timeline.
-const activityBreakdownData = computed((): ActivityBreakdownDataPoint[] => {
-  const totalDurationMs = activityBreakdownTotalMs.value;
-  if (!totalDurationMs) {
-    return [];
-  }
-
-  const groupTotals = new Map<string, number>();
-  allWindowActivities.value.forEach((activitySession) => {
-    const activityGroup = getActivityGroupFromActivityName(activitySession.type);
-    if (
-      EXCLUDED_ACTIVITY_BREAKDOWN_GROUPS.has(activityGroup) ||
-      EXCLUDED_ACTIVITY_BREAKDOWN_GROUPS.has(activitySession.type)
-    ) {
-      return;
-    }
-    groupTotals.set(
-      activityGroup,
-      (groupTotals.get(activityGroup) ?? 0) + activitySession.totalDurationMs
-    );
-  });
-
-  const sortedActivities = Array.from(groupTotals.entries())
-    .map(([activityGroup, value]) => {
-      const colorKey = getTailwindClassFromActivity(activityGroup, true) as keyof typeof Color;
-      return {
-        name: ACTIVITY_LABELS[activityGroup],
-        value,
-        color: Color[colorKey],
-        type: activityGroup,
-        percentage: value / totalDurationMs
-      };
-    })
-    .filter((activity) => activity.value > 0)
-    .sort((a, b) => b.value - a.value);
-
-  let includedDurationMs = 0;
-  const visibleActivities: ActivityBreakdownDataPoint[] = [];
-
-  for (const activity of sortedActivities) {
-    if (
-      visibleActivities.length >= ACTIVITY_BREAKDOWN_MAX_ITEMS ||
-      includedDurationMs / totalDurationMs >= ACTIVITY_BREAKDOWN_COVERAGE
-    ) {
-      break;
-    }
-    visibleActivities.push(activity);
-    includedDurationMs += activity.value;
-  }
-
-  return visibleActivities;
-});
+const activityBreakdownData = computed(() =>
+  buildActivityBreakdown(
+    sumDurationsByActivityGroup(
+      allWindowActivities.value.map((session) => [session.type, session.totalDurationMs])
+    )
+  )
+);
 
 const activityBreakdownTitle = computed((): string => {
   const shownActivities = activityBreakdownData.value.length;
   return shownActivities
     ? `Activity Breakdown (top ${shownActivities} activities)`
     : 'Activity Breakdown';
-});
-
-// Builds the donut from visible activities and leaves any dropped tail as a neutral segment.
-const activityBreakdownStyle = computed((): CSSProperties => {
-  if (!activityBreakdownData.value.length) {
-    return {};
-  }
-
-  let offset = 0;
-  const segments = activityBreakdownData.value.map((activity) => {
-    const start = offset;
-    offset += activity.percentage * 360;
-    return `${activity.color} ${start}deg ${offset}deg`;
-  });
-
-  if (offset < 360) {
-    segments.push(`${Color['neutral-200']} ${offset}deg 360deg`);
-  }
-
-  return {
-    background: `conic-gradient(${segments.join(', ')})`
-  };
 });
 
 onMounted(async () => {
@@ -413,9 +352,16 @@ async function navigateToNextDay() {
 }
 
 async function navigateToToday() {
-  if (isToday.value) return;
+  const wasMonthView = viewMode.value === 'month';
+  viewMode.value = 'day';
+  if (isToday.value && !wasMonthView) return;
   selectedDay.value = formatDateInputValue(new Date());
   await loadData();
+}
+
+function showMonth() {
+  selectedMonth.value = selectedDay.value.slice(0, 7);
+  viewMode.value = 'month';
 }
 
 let currentTimezoneKey = getTimezoneKey();
@@ -478,7 +424,13 @@ function getDayLabel(day: string): string {
 </script>
 
 <template>
-  <template v-if="isLoading">
+  <MonthlyRetrospection
+    v-if="viewMode === 'month'"
+    v-model:month="selectedMonth"
+    @show-today="navigateToToday"
+  />
+
+  <template v-else-if="isLoading">
     <div
       class="flex h-screen items-center justify-center text-gray-600 dark:text-gray-300"
       role="status"
@@ -492,7 +444,7 @@ function getDayLabel(day: string): string {
   <template v-else-if="!hasRetrospectionData">
     <div class="flex h-screen items-center justify-center">
       <!-- day picker -->
-      <div class="absolute right-6 top-6 z-10 flex items-center gap-1">
+      <div class="absolute top-6 right-6 z-10 flex items-center gap-1">
         <button
           :disabled="isToday"
           aria-label="Show today"
@@ -501,6 +453,14 @@ function getDayLabel(day: string): string {
           @click="navigateToToday"
         >
           Today
+        </button>
+        <button
+          aria-label="Show monthly insights"
+          class="h-8 rounded border border-gray-300 bg-white px-3 text-sm text-gray-800 dark:border-neutral-600 dark:bg-neutral-700 dark:text-slate-200"
+          title="Show monthly insights"
+          @click="showMonth"
+        >
+          Month
         </button>
         <button
           aria-label="Show previous day"
@@ -572,7 +532,7 @@ function getDayLabel(day: string): string {
   <template v-else>
     <div class="view flex h-screen flex-col overflow-y-auto">
       <!-- day picker -->
-      <div class="absolute right-6 top-6 z-10 flex items-center gap-1">
+      <div class="absolute top-6 right-6 z-10 flex items-center gap-1">
         <button
           :disabled="isToday"
           aria-label="Show today"
@@ -581,6 +541,14 @@ function getDayLabel(day: string): string {
           @click="navigateToToday"
         >
           Today
+        </button>
+        <button
+          aria-label="Show monthly insights"
+          class="h-8 rounded border border-gray-300 bg-white px-3 text-sm text-gray-800 dark:border-neutral-600 dark:bg-neutral-700 dark:text-slate-200"
+          title="Show monthly insights"
+          @click="showMonth"
+        >
+          Month
         </button>
         <button
           aria-label="Show previous day"
@@ -644,7 +612,7 @@ function getDayLabel(day: string): string {
           role="alert"
           class="mb-6 rounded border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
         >
-          One or more visualizations could not be loaded: {{ failedSectionLabels }}. 
+          One or more visualizations could not be loaded: {{ failedSectionLabels }}.
           <button type="button" class="ml-1 underline" @click="loadData">Try again</button>
         </div>
 
@@ -657,7 +625,7 @@ function getDayLabel(day: string): string {
 
         <!-- Timeline Visualization -->
         <template v-if="hasActivityData">
-          <h1 class="mb-2 mt-8 text-xl font-bold text-gray-900 dark:text-gray-100">
+          <h1 class="mt-8 mb-2 text-xl font-bold text-gray-900 dark:text-gray-100">
             Activities over time
           </h1>
           <StackedBarChart
@@ -672,7 +640,7 @@ function getDayLabel(day: string): string {
         <!-- Info Tiles -->
         <h1
           v-if="hasActivityInsightData"
-          class="mb-2 mt-8 text-xl font-bold text-gray-900 dark:text-gray-100"
+          class="mt-8 mb-2 text-xl font-bold text-gray-900 dark:text-gray-100"
         >
           Insights of your day
         </h1>
@@ -682,7 +650,7 @@ function getDayLabel(day: string): string {
             v-if="hasLongestActivePeriod && longestTimeActive"
             class="rounded border border-gray-200 bg-gray-100 px-4 py-3 text-gray-800 dark:border-transparent dark:bg-neutral-800 dark:text-slate-200"
           >
-            <h2 class="primary-blue font-bold leading-4">Longest active period</h2>
+            <h2 class="primary-blue leading-4 font-bold">Longest active period</h2>
             <p class="mt-2">
               Your longest active streak was
               <b>{{ formatDuration(longestTimeActive!.duration * 60000) }}</b> (between
@@ -698,7 +666,7 @@ function getDayLabel(day: string): string {
             "
             class="rounded border border-gray-200 bg-gray-100 px-4 py-3 text-gray-800 dark:border-transparent dark:bg-neutral-800 dark:text-slate-200"
           >
-            <h2 class="primary-blue font-bold leading-4">Active hours</h2>
+            <h2 class="primary-blue leading-4 font-bold">Active hours</h2>
             <dl class="mt-2 space-y-1">
               <div>
                 <dt class="inline">Active on the computer:</dt>
@@ -720,40 +688,16 @@ function getDayLabel(day: string): string {
           </div>
 
           <!-- Tile 3: Activity breakdown -->
-          <div
+          <ActivityBreakdownCard
             v-if="activityBreakdownData.length"
-            class="activity-breakdown-card rounded border border-gray-200 bg-gray-100 px-4 py-3 text-gray-800 dark:border-transparent dark:bg-neutral-800 dark:text-slate-200"
-          >
-            <h2 class="primary-blue font-bold leading-4">{{ activityBreakdownTitle }}</h2>
-            <div class="activity-breakdown-content">
-              <div class="activity-pie" :style="activityBreakdownStyle" aria-hidden="true">
-                <div class="activity-pie-hole"></div>
-              </div>
-              <ol class="activity-breakdown-list">
-                <li
-                  v-for="activity in activityBreakdownData"
-                  :key="activity.type"
-                  :title="`${activity.name}: ${formatDuration(activity.value)}`"
-                >
-                  <span class="activity-breakdown-label">
-                    <span
-                      class="activity-breakdown-dot"
-                      :style="{ backgroundColor: activity.color }"
-                    ></span>
-                    <span class="activity-breakdown-name">{{ activity.name }}</span>
-                  </span>
-                  <span class="activity-breakdown-time text-slate-700 dark:!text-slate-100">{{
-                    formatDuration(activity.value)
-                  }}</span>
-                </li>
-              </ol>
-            </div>
-          </div>
+            :title="activityBreakdownTitle"
+            :items="activityBreakdownData"
+          />
         </div>
 
         <h1
           v-if="topItemsAvailable"
-          class="mb-2 mt-8 text-xl font-bold text-gray-900 dark:text-gray-100"
+          class="mt-8 mb-2 text-xl font-bold text-gray-900 dark:text-gray-100"
         >
           Time spent
         </h1>
@@ -773,7 +717,7 @@ function getDayLabel(day: string): string {
 
         <!-- Self-report Visualization -->
         <template v-if="experienceSamplingEnabled">
-          <h1 class="mb-2 mt-8 text-xl font-bold text-gray-900 dark:text-gray-100">
+          <h1 class="mt-8 mb-2 text-xl font-bold text-gray-900 dark:text-gray-100">
             Self-reports over time
           </h1>
           <SelfReportTimelineChart
@@ -827,91 +771,6 @@ h2.primary-blue {
   margin-top: 0;
 }
 
-.activity-breakdown-card {
-  min-height: 128px;
-}
-
-.activity-breakdown-content {
-  display: grid;
-  grid-template-columns: 86px minmax(0, 1fr);
-  align-items: center;
-  gap: 1rem;
-  margin-top: 0.75rem;
-}
-
-.activity-pie {
-  position: relative;
-  width: 86px;
-  height: 86px;
-  border-radius: 50%;
-  flex: 0 0 auto;
-}
-
-.activity-pie-hole {
-  position: absolute;
-  inset: 20px;
-  border-radius: 50%;
-  background: #f3f4f6;
-}
-
-.activity-breakdown-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.activity-breakdown-list li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) max-content;
-  align-items: center;
-  gap: 0.75rem;
-  min-width: 0;
-  line-height: 1.3rem;
-}
-
-.activity-breakdown-label {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  gap: 0.45rem;
-}
-
-.activity-breakdown-dot {
-  width: 0.65rem;
-  height: 0.65rem;
-  border-radius: 50%;
-  flex: 0 0 auto;
-}
-
-.activity-breakdown-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.activity-breakdown-time {
-  white-space: nowrap;
-}
-
-:global(.dark) .activity-breakdown-time,
-:global([data-theme='dark']) .activity-breakdown-time {
-  color: #f1f5f9;
-}
-
-@media (prefers-color-scheme: dark) {
-  .activity-pie-hole {
-    background: #262626;
-  }
-
-  .activity-breakdown-time {
-    color: #f1f5f9;
-  }
-}
-
 @media (max-width: 960px) {
   .tile-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -921,21 +780,6 @@ h2.primary-blue {
 @media (max-width: 680px) {
   .tile-grid {
     grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 420px) {
-  .activity-breakdown-content {
-    grid-template-columns: 72px minmax(0, 1fr);
-  }
-
-  .activity-pie {
-    width: 72px;
-    height: 72px;
-  }
-
-  .activity-pie-hole {
-    inset: 17px;
   }
 }
 </style>

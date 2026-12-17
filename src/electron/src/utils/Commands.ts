@@ -15,6 +15,7 @@ import type {
 } from '../../shared/StudyConfiguration';
 import type { RetrospectionWorkdayRange } from '../../shared/retrospection/Workday';
 import type { RetrospectionDashboard } from './retrospection/types';
+import type { MonthlyRetrospectionDashboard } from './retrospection/monthlyTypes';
 
 type Commands = {
   createExperienceSample: (
@@ -66,6 +67,7 @@ type Commands = {
   retrospectionGetDashboard: (
     workdayRange: RetrospectionWorkdayRange
   ) => Promise<RetrospectionDashboard>;
+  retrospectionGetMonthlyDashboard: (month: string) => Promise<MonthlyRetrospectionDashboard>;
   openRetrospection: () => Promise<void>;
   closeRetrospectionWindow: () => void;
   createDailySurveyResponses: (

@@ -394,7 +394,21 @@ export class WindowService {
     }
   }
 
-  public async focusOrCreateRetrospectionWindow(): Promise<void> {
+  /**
+   * Opens the retrospection, or brings it to the front. With `month` (`YYYY-MM`), it shows the
+   * monthly view of that month; an open window keeps its position and size and only reloads.
+   */
+  public async focusOrCreateRetrospectionWindow(month?: string): Promise<void> {
+    if (month && this.retrospectionWindow) {
+      const window = this.retrospectionWindow
+      if (window.isMinimized()) {
+        window.restore()
+      }
+      window.show()
+      window.focus()
+      await this.loadRetrospectionPage(window, month)
+      return
+    }
     if (this.retrospectionWindow) {
       if (this.retrospectionWindow.isMinimized()) {
         this.retrospectionWindow.restore()
@@ -413,7 +427,17 @@ export class WindowService {
     }
   }
 
-  private async createRetrospectionWindow() {
+  /** Loads the retrospection page; with `month`, it opens on the monthly view of that month. */
+  private async loadRetrospectionPage(window: BrowserWindow, month?: string): Promise<void> {
+    const hash = month ? `retrospection?month=${month}` : 'retrospection'
+    if (process.env.VITE_DEV_SERVER_URL) {
+      await window.loadURL(`${process.env.VITE_DEV_SERVER_URL}#${hash}`)
+    } else {
+      await window.loadFile(path.join(process.env.DIST, 'index.html'), { hash })
+    }
+  }
+
+  private async createRetrospectionWindow(month?: string) {
     this.closeRetrospectionWindow()
 
     const __filename = fileURLToPath(import.meta.url)
@@ -431,24 +455,22 @@ export class WindowService {
       fullscreenable: false,
       resizable: true,
       title: 'PersonalAnalytics: Retrospection',
+      backgroundColor: nativeTheme.shouldUseDarkColors ? '#1f2937' : '#ffffff',
       webPreferences: {
         preload
       }
     })
 
-    if (process.env.VITE_DEV_SERVER_URL) {
-      await this.retrospectionWindow.loadURL(process.env.VITE_DEV_SERVER_URL + '#retrospection')
-    } else {
-      await this.retrospectionWindow.loadFile(path.join(process.env.DIST, 'index.html'), {
-        hash: 'retrospection'
-      })
-    }
-
-    this.retrospectionWindow.show()
-
-    this.retrospectionWindow.on('close', () => {
-      this.retrospectionWindow = null
+    const window = this.retrospectionWindow
+    window.on('close', () => {
+      if (this.retrospectionWindow === window) this.retrospectionWindow = null
     })
+    // Show right away: the page requests its data while it loads, and building it (e.g. three
+    // months for the monthly view) keeps the main process busy. Waiting for the load would keep
+    // the window hidden until then instead of showing the page's loading state.
+    window.show()
+
+    await this.loadRetrospectionPage(window, month)
   }
 
   private destroyDataExportWindow() {

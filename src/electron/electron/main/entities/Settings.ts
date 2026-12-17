@@ -58,6 +58,10 @@ export class Settings extends BaseEntity {
   @Column({ type: 'integer', default: 0 })
   userDisabledRetrospection: number;
 
+  /** Last month (`YYYY-MM`) whose monthly retrospection was announced or skipped for too little data. */
+  @Column({ type: 'text', nullable: true })
+  lastMonthlyRetrospectionAnnounced: string | null;
+
   @Column('datetime', { nullable: true })
   nextDailySurveyMorningInvocation: Date | null;
 
