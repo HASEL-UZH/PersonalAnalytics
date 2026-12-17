@@ -60,7 +60,8 @@ module.exports = {
   nsis: {
     oneClick: true,
     deleteAppDataOnUninstall: true,
-    differentialPackage: false,
+    // creates the .exe.blockmap, so updates only download the changed parts of the installer
+    differentialPackage: true,
     artifactName: '${productName}-${version}-Windows.${ext}',
     createDesktopShortcut: false,
   }
