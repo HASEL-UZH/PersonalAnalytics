@@ -181,8 +181,7 @@ app.whenReady().then(async () => {
       JSON.stringify(startupData)
     );
 
-    await appUpdaterService.checkForUpdates({ silent: true });
-    appUpdaterService.startCheckForUpdatesInterval();
+    appUpdaterService.startScheduledUpdateChecks();
 
     if (studyConfig.trackers.windowActivityTracker.enabled) {
       await trackers.registerTrackerCallback(
