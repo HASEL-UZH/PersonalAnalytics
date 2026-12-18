@@ -35,8 +35,9 @@ import {
   buildActivityBreakdown,
   formatDurationOneDecimal,
   formatDurationShort,
-  getActivityGroupColor
+  getWorkModeColor
 } from '../../../utils/retrospection/utils';
+import { useIsDark } from './chartHelpers';
 import {
   countWorkdays,
   formatMonthKey,
@@ -199,8 +200,9 @@ const hasData = computed(() => showActivityInsights.value || hasSelfReportData.v
 const selfReportPeak = computed(() => getSelfReportPeak(selfReportInsights.value));
 const typicalDay = computed(() => getTypicalDaySpan(days.value));
 
-const distractionColor = getActivityGroupColor('WorkUnrelatedBrowsing');
-const collaborationColor = getActivityGroupColor('Email');
+const isDark = useIsDark();
+const distractionColor = computed(() => getWorkModeColor('distraction', isDark.value));
+const collaborationColor = computed(() => getWorkModeColor('collaboration', isDark.value));
 /** Change in the share of active time vs. the previous month, in percentage points. */
 const distractionShareDelta = computed(() =>
   shareDelta(distraction.value.shareOfActiveTime, previousMonth.value?.distractionMs)
@@ -234,11 +236,13 @@ const WEEKDAY_PROFILE_INFO = [
   'Days with only a little activity (less than 30% of your typical day, e.g. a holiday with a quick email check) are left out, so they do not pull the average down.',
   'Weekends only appear if you were active on them.'
 ].join('\n');
-const HOUR_GRID_INFO = [
-  'Each cell is one hour on one weekday.',
-  'Its color shows the activity you did most in that hour this month.',
-  'Only hours you were regularly active are colored: on at least 2 of those weekdays, and for at least 10 minutes on average.',
-  'The outline marks your work hours. Hover over a cell to see the mix.'
+const WORK_MODE_GRID_INFO = [
+  'Each cell is one hour on one weekday, split by how you spent that hour on average this month.',
+  'Solo work: coding, planning, reading and writing documents, design, generative AI, work-related browsing and file management.',
+  'Collaboration: email, instant messaging and meetings. Distraction: social media and work-unrelated browsing.',
+  'Other and idle time are left out. Only hours you were regularly active are shown (on at least 2 of those weekdays, and for at least 10 minutes on average); hours with less than 30 active minutes on average are shown lighter, the fewer minutes the lighter.',
+  'The All day row adds up all hours shown for that weekday.',
+  'The outline marks your work hours.'
 ].join('\n');
 const VISITS_NOTE =
   'A visit is a stretch of time in these activities; switching between them counts as one visit. Quick checks are visits under 2 minutes.';
@@ -557,14 +561,17 @@ onMounted(loadData);
             />
             <div v-if="hasRegularHours" class="tile">
               <div class="tile-header mb-5">
-                <h3 class="tile-label">Top activity per hour of day</h3>
-                <InfoTip :text="HOUR_GRID_INFO" label="About the top activity per hour of day" />
+                <h3 class="tile-label">Solo work, collaboration and distraction per hour of day</h3>
+                <InfoTip
+                  :text="WORK_MODE_GRID_INFO"
+                  label="About solo work, collaboration and distraction per hour of day"
+                />
               </div>
               <HourWeekdayHeatmap
                 :rows="hourGrid"
                 :weekdays="gridBounds.weekdays"
                 :work-schedule="dashboard.workSchedule"
-                mode="activity"
+                mode="workMode"
               />
             </div>
           </div>

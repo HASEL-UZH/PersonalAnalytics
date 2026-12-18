@@ -120,6 +120,47 @@ export const COLLABORATION_ACTIVITY_GROUPS: readonly string[] = [
   'Meeting'
 ];
 
+/**
+ * Activity groups counted as solo work: work activities that are neither collaboration nor
+ * distraction. Only the apps are known, not whether the time was focused, hence not "focus".
+ */
+export const SOLO_WORK_ACTIVITY_GROUPS: readonly string[] = [
+  'Development',
+  'Planning',
+  'ReadWriteDocument',
+  'Design',
+  'GenerativeAI',
+  'WorkRelatedBrowsing',
+  'FileManagement'
+];
+
+export type WorkMode = 'solo' | 'collaboration' | 'distraction';
+
+/** Solo work, collaboration and distraction; Other and Idle belong to none of them. */
+export const WORK_MODES: ReadonlyArray<{
+  mode: WorkMode;
+  label: string;
+  groups: readonly string[];
+}> = [
+  { mode: 'solo', label: 'Solo work', groups: SOLO_WORK_ACTIVITY_GROUPS },
+  { mode: 'collaboration', label: 'Collaboration', groups: COLLABORATION_ACTIVITY_GROUPS },
+  { mode: 'distraction', label: 'Distraction', groups: DISTRACTION_ACTIVITY_GROUPS }
+];
+
+/**
+ * Colors of the three work modes, shared by the hour grid and the distraction and collaboration
+ * cards. Distraction keeps the red of the distraction card; lighter variants for dark mode.
+ */
+const WORK_MODE_COLORS: Record<WorkMode, { light: string; dark: string }> = {
+  solo: { light: '#0072b2', dark: '#56b4e9' },
+  collaboration: { light: '#009e73', dark: '#2fc79a' },
+  distraction: { light: '#e52e3e', dark: '#f05a66' }
+};
+
+export function getWorkModeColor(mode: WorkMode, isDark: boolean): string {
+  return WORK_MODE_COLORS[mode][isDark ? 'dark' : 'light'];
+}
+
 export interface ActivityBreakdownDataPoint {
   name: string;
   value: number;

@@ -1,19 +1,21 @@
 <script setup lang="ts">
-import { computed, type PropType } from 'vue';
+import { computed, ref, type PropType } from 'vue';
 import type { WorkHoursDto } from '../../../../shared/dto/WorkHoursDto';
 import { parseTimeOfDayToMinutes, WEEKDAY_KEYS } from '../../../../shared/retrospection/Month';
 import {
   formatHourKey,
   formatMinuteOfDay,
   isRegularHourCell,
+  MIN_REGULAR_HOUR_AVERAGE_MINUTES,
   WEEKDAY_SHORT_LABELS,
   type HourWeekdayCell
 } from '../../../utils/retrospection/monthly';
 import { getWeekdayPluralLabel } from '../../../utils/retrospection/monthlyInsights';
 import {
-  ACTIVITY_LABELS,
   formatDurationShort,
-  getActivityGroupColor
+  getWorkModeColor as getWorkModeColorFor,
+  WORK_MODES,
+  type WorkMode
 } from '../../../utils/retrospection/utils';
 import ChartTooltip from './ChartTooltip.vue';
 import {
@@ -27,16 +29,15 @@ import {
 } from './chartHelpers';
 
 /**
- * Hour-of-day × weekday grid. In `activity` mode, each regularly active cell (see
- * `isRegularHourCell`) is colored by the activity group with the most time; other cells stay empty.
- * In `value` mode, cells use a
- * sequential ramp of `averageValue` (e.g. keystrokes). With a work schedule, an outline marks the
- * work hours in each weekday column.
+ * Hour-of-day × weekday grid. In `workMode` mode, each regularly active cell (see
+ * `isRegularHourCell`) is split by its share of solo work, collaboration and distraction; other
+ * cells stay empty. In `value` mode, cells use a sequential ramp of `averageValue` (e.g.
+ * keystrokes). With a work schedule, an outline marks the work hours in each weekday column.
  */
 const props = defineProps({
   rows: { type: Array as PropType<HourWeekdayCell[][]>, required: true },
   weekdays: { type: Array as PropType<number[]>, required: true },
-  mode: { type: String as PropType<'activity' | 'value'>, default: 'activity' },
+  mode: { type: String as PropType<'value' | 'workMode'>, default: 'value' },
   valueLabel: { type: String, default: 'Value' },
   /** Legend words at the light and dark end of the color ramp in `value` mode. */
   lowLabel: { type: String, default: 'Less' },
@@ -45,21 +46,95 @@ const props = defineProps({
 });
 
 const isDark = useIsDark();
+
+/** In `workMode`, hours fade gradually below this activity (half the hour)… */
+const MIN_FULL_HOUR_MINUTES = 30;
+/** …down to this opacity at the minimum average of a regular hour. */
+const MIN_LOW_ACTIVITY_OPACITY = 0.5;
+
+function isLowActivity(cell: HourWeekdayCell): boolean {
+  return cell.averageActiveMinutes < MIN_FULL_HOUR_MINUTES;
+}
+
+function getActivityOpacity(cell: HourWeekdayCell): number | undefined {
+  if (!isLowActivity(cell)) return undefined;
+  const share = Math.max(
+    0,
+    (cell.averageActiveMinutes - MIN_REGULAR_HOUR_AVERAGE_MINUTES) /
+      (MIN_FULL_HOUR_MINUTES - MIN_REGULAR_HOUR_AVERAGE_MINUTES)
+  );
+  return MIN_LOW_ACTIVITY_OPACITY + (1 - MIN_LOW_ACTIVITY_OPACITY) * share;
+}
+
+function getWorkModeColor(mode: WorkMode): string {
+  return getWorkModeColorFor(mode, isDark.value);
+}
+
+type GroupDurations = Array<{ group: string; durationMs: number }>;
+
+/** Time per work mode, in the order of WORK_MODES; Other and Idle are left out. */
+function getWorkModeShares(groupDurations: GroupDurations) {
+  const durations = WORK_MODES.map(({ mode, label, groups }) => ({
+    mode,
+    label,
+    durationMs: groupDurations
+      .filter((entry) => groups.includes(entry.group))
+      .reduce((sum, entry) => sum + entry.durationMs, 0)
+  }));
+  const total = durations.reduce((sum, entry) => sum + entry.durationMs, 0);
+  return durations.map((entry) => ({ ...entry, share: total ? entry.durationMs / total : 0 }));
+}
+
+/** Work mode picked in the legend: the others are dimmed, as in the daily timeline. */
+const selectedWorkMode = ref<WorkMode | null>(null);
+
+function toggleWorkMode(mode: WorkMode) {
+  selectedWorkMode.value = selectedWorkMode.value === mode ? null : mode;
+}
+
+function isWorkModeDimmed(mode: WorkMode): boolean {
+  return selectedWorkMode.value !== null && selectedWorkMode.value !== mode;
+}
+
+/** One cell per weekday with the whole day (all hours of the grid) added up. */
+const overallCells = computed(() =>
+  props.weekdays.map((weekday, index) => {
+    const totals = new Map<string, number>();
+    let activeMinutes = 0;
+    props.rows.forEach((row) => {
+      const cell = row[index];
+      if (!cell) return;
+      activeMinutes += cell.averageActiveMinutes;
+      cell.groups.forEach(({ group, durationMs }) =>
+        totals.set(group, (totals.get(group) ?? 0) + durationMs)
+      );
+    });
+    return {
+      weekday,
+      activeMinutes,
+      dayCount: props.rows[0]?.[index]?.dayCount ?? 0,
+      groups: Array.from(totals.entries()).map(([group, durationMs]) => ({ group, durationMs }))
+    };
+  })
+);
+
+function onOverallEnter(event: Event, cell: (typeof overallCells.value)[number]) {
+  const lines: TooltipLine[] = [
+    { text: `${getWeekdayPluralLabel(cell.weekday)}, all day`, bold: true },
+    { text: `Active ${formatDurationShort(cell.activeMinutes * 60_000)} on average` },
+    ...getWorkModeShares(cell.groups)
+      .filter((entry) => entry.durationMs > 0)
+      .map((entry) => ({
+        text: `${entry.label}: ${Math.round(entry.share * 100)}%`,
+        color: getWorkModeColor(entry.mode)
+      })),
+    { text: `Averaged over ${cell.dayCount} ${getWeekdayPluralLabel(cell.weekday)}` }
+  ];
+  showTooltip(event.currentTarget as Element, lines);
+}
 const { tooltipEl, tooltipLines, tooltipVisible, showTooltip, hideTooltip } = useChartTooltip();
 
 const maxValue = computed(() => Math.max(0, ...props.rows.flat().map((cell) => cell.averageValue)));
-
-const legendGroups = computed(() => {
-  const totals = new Map<string, number>();
-  props.rows.flat().forEach((cell) => {
-    if (!isRegularHourCell(cell)) return;
-    const dominant = cell.groups[0];
-    if (dominant) totals.set(dominant.group, (totals.get(dominant.group) ?? 0) + 1);
-  });
-  return Array.from(totals.entries())
-    .sort((a, b) => b[1] - a[1])
-    .map(([group]) => group);
-});
 
 /** Work hours per weekday in minutes of the day, or `null` on days off. */
 const workHoursByWeekday = computed(() => {
@@ -103,23 +178,17 @@ function getWorkFrameStyle(cell: HourWeekdayCell): Record<string, string> | null
   };
 }
 
+/** Cell color in `value` mode; `workMode` cells are drawn as a split instead. */
 function getCellStyle(cell: HourWeekdayCell) {
-  if (props.mode === 'value') {
-    return {
-      backgroundColor:
-        cell.averageValue > 0
-          ? getSequentialColor(
-              maxValue.value ? cell.averageValue / maxValue.value : 0,
-              isDark.value
-            )
-          : getEmptyCellColor(isDark.value)
-    };
-  }
-  const dominant = cell.groups[0];
-  if (!dominant || !isRegularHourCell(cell)) {
+  if (props.mode === 'workMode' || cell.averageValue <= 0) {
     return { backgroundColor: getEmptyCellColor(isDark.value) };
   }
-  return { backgroundColor: getActivityGroupColor(dominant.group) };
+  return {
+    backgroundColor: getSequentialColor(
+      maxValue.value ? cell.averageValue / maxValue.value : 0,
+      isDark.value
+    )
+  };
 }
 
 function onCellEnter(event: Event, cell: HourWeekdayCell) {
@@ -136,7 +205,11 @@ function onCellEnter(event: Event, cell: HourWeekdayCell) {
     });
   } else {
     lines.push({
-      text: `Active ${formatDurationShort(cell.averageActiveMinutes * 60_000)} on average`,
+      text: `Active ${formatDurationShort(cell.averageActiveMinutes * 60_000)} on average${
+        isRegularHourCell(cell) && isLowActivity(cell)
+          ? ' (less than half the hour, shown lighter)'
+          : ''
+      }`,
       bold: false
     });
     if (cell.activeDayCount > 0 && !isRegularHourCell(cell)) {
@@ -145,14 +218,15 @@ function onCellEnter(event: Event, cell: HourWeekdayCell) {
         bold: false
       });
     }
-    const total = cell.groups.reduce((sum, g) => sum + g.durationMs, 0);
-    cell.groups.slice(0, 3).forEach((entry) => {
-      lines.push({
-        text: `${ACTIVITY_LABELS[entry.group] ?? entry.group}: ${Math.round((entry.durationMs / total) * 100)}%`,
-        color: getActivityGroupColor(entry.group),
-        bold: false
+    getWorkModeShares(cell.groups)
+      .filter((entry) => entry.durationMs > 0)
+      .forEach((entry) => {
+        lines.push({
+          text: `${entry.label}: ${Math.round(entry.share * 100)}%`,
+          color: getWorkModeColor(entry.mode),
+          bold: false
+        });
       });
-    });
   }
   const workHours = workHoursByWeekday.value.get(cell.weekday);
   if (workHours) {
@@ -173,7 +247,9 @@ function onCellEnter(event: Event, cell: HourWeekdayCell) {
   <div>
     <div
       class="hour-grid"
-      :style="{ gridTemplateColumns: `2.5rem repeat(${weekdays.length}, minmax(24px, 1fr))` }"
+      :style="{
+        gridTemplateColumns: `${mode === 'workMode' ? '3.25rem' : '2.5rem'} repeat(${weekdays.length}, minmax(24px, 1fr))`
+      }"
       role="grid"
     >
       <div></div>
@@ -185,6 +261,38 @@ function onCellEnter(event: Event, cell: HourWeekdayCell) {
       >
         {{ WEEKDAY_SHORT_LABELS[weekday] }}
       </div>
+      <template v-if="mode === 'workMode'">
+        <div
+          class="pr-1.5 text-right text-xs leading-5 whitespace-nowrap text-gray-500 dark:text-gray-400"
+          role="rowheader"
+        >
+          All day
+        </div>
+        <div
+          v-for="cell in overallCells"
+          :key="`overall-${cell.weekday}`"
+          class="hour-cell"
+          tabindex="0"
+          role="gridcell"
+          @mouseenter="onOverallEnter($event, cell)"
+          @focus="onOverallEnter($event, cell)"
+          @mouseleave="hideTooltip"
+          @blur="hideTooltip"
+        >
+          <div class="cell-fill cell-split">
+            <div
+              v-for="entry in getWorkModeShares(cell.groups).filter((e) => e.share > 0)"
+              :key="entry.mode"
+              :style="{
+                flexGrow: entry.share,
+                backgroundColor: getWorkModeColor(entry.mode),
+                opacity: isWorkModeDimmed(entry.mode) ? 0.15 : undefined
+              }"
+            ></div>
+          </div>
+        </div>
+        <div class="overall-separator" aria-hidden="true"></div>
+      </template>
       <template v-for="row in rows" :key="row[0]?.hour">
         <div
           class="pr-1.5 text-right text-xs leading-5 text-gray-500 dark:text-gray-400"
@@ -203,10 +311,26 @@ function onCellEnter(event: Event, cell: HourWeekdayCell) {
           @mouseleave="hideTooltip"
           @blur="hideTooltip"
         >
-          <div class="cell-fill" :style="getCellStyle(cell)"></div>
+          <div
+            v-if="mode === 'workMode' && isRegularHourCell(cell)"
+            class="cell-fill cell-split"
+            :style="{ opacity: getActivityOpacity(cell) }"
+          >
+            <div
+              v-for="entry in getWorkModeShares(cell.groups).filter((e) => e.share > 0)"
+              :key="entry.mode"
+              :style="{
+                flexGrow: entry.share,
+                backgroundColor: getWorkModeColor(entry.mode),
+                opacity: isWorkModeDimmed(entry.mode) ? 0.15 : undefined
+              }"
+            ></div>
+          </div>
+          <div v-else class="cell-fill" :style="getCellStyle(cell)"></div>
           <div
             v-if="getWorkFrameStyle(cell)"
             class="work-frame"
+            :class="{ 'work-gold': mode === 'workMode' }"
             :style="getWorkFrameStyle(cell)!"
             aria-hidden="true"
           ></div>
@@ -218,16 +342,26 @@ function onCellEnter(event: Event, cell: HourWeekdayCell) {
       class="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-gray-600 dark:text-gray-300"
     >
       <span v-if="hasWorkHours" class="flex items-center gap-1.5">
-        <span class="legend-work-frame"></span>Your work hours
+        <span class="legend-work-frame" :class="{ 'work-gold': mode === 'workMode' }"></span>Your
+        work hours
       </span>
-      <template v-if="mode === 'activity'">
-        <span v-for="group in legendGroups" :key="group" class="flex items-center gap-1.5">
+      <template v-if="mode === 'workMode'">
+        <button
+          v-for="entry in WORK_MODES"
+          :key="entry.mode"
+          type="button"
+          class="legend-item flex items-center gap-1.5"
+          :class="{ 'legend-dimmed': isWorkModeDimmed(entry.mode) }"
+          :aria-pressed="selectedWorkMode === entry.mode"
+          :title="selectedWorkMode === entry.mode ? 'Show all' : 'Show only this one'"
+          @click="toggleWorkMode(entry.mode)"
+        >
           <span
             class="legend-swatch"
-            :style="{ backgroundColor: getActivityGroupColor(group) }"
+            :style="{ backgroundColor: getWorkModeColor(entry.mode) }"
           ></span>
-          {{ ACTIVITY_LABELS[group] ?? group }}
-        </span>
+          {{ entry.label }}
+        </button>
       </template>
       <template v-else>
         <span>{{ lowLabel }}</span>
@@ -259,6 +393,55 @@ function onCellEnter(event: Event, cell: HourWeekdayCell) {
   position: absolute;
   inset: 0;
   border-radius: 3px;
+}
+
+.overall-separator {
+  grid-column: 1 / -1;
+  height: 1px;
+  margin: 4px 0;
+  background: #e5e7eb;
+}
+
+@media (prefers-color-scheme: dark) {
+  .overall-separator {
+    background: #4b5563;
+  }
+}
+
+.legend-item {
+  cursor: pointer;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+}
+
+.legend-dimmed {
+  opacity: 0.3;
+}
+
+/* Work hours in gold, as in the typical-day timeline. */
+.work-frame.work-gold,
+.legend-work-frame.work-gold {
+  border-color: #ca8a04;
+}
+
+@media (prefers-color-scheme: dark) {
+  .work-frame.work-gold,
+  .legend-work-frame.work-gold {
+    border-color: #facc15;
+  }
+}
+
+.cell-split {
+  display: flex;
+  overflow: hidden;
+}
+
+.cell-split > div {
+  flex-basis: 0;
+  height: 100%;
 }
 
 .work-frame {
