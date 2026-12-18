@@ -350,3 +350,40 @@ test('averages workdays per the work schedule, without days off', () => {
   const withoutSchedule = days.map((entry) => ({ ...entry, isWorkingDay: null }));
   expect(getScheduledWorkdays(withoutSchedule)).toHaveLength(3);
 });
+
+test('weekday profile has the typical span, hourly mix and outside work hours', () => {
+  const mondays = [
+    day('2026-11-02', {
+      activeDurationMs: 6 * HOUR,
+      firstActiveMinute: 8 * 60,
+      lastActiveMinute: 18 * 60,
+      outsideWorkHoursMs: HOUR,
+      hourlyActiveMinutes: { 8: 40, 12: 10 },
+      hourlyGroupDurationsMs: { 8: { Development: 30 * 60_000, Idle: 5 * 60_000 } }
+    }),
+    day('2026-11-09', {
+      activeDurationMs: 6 * HOUR,
+      firstActiveMinute: 9 * 60,
+      lastActiveMinute: 17 * 60,
+      outsideWorkHoursMs: 0,
+      hourlyActiveMinutes: { 8: 20 },
+      hourlyGroupDurationsMs: { 8: { Email: 20 * 60_000 } }
+    })
+  ];
+  const [profile] = buildWeekdayProfile(mondays, [1]);
+  expect(profile.typicalStart).toBe(8.5 * 60);
+  expect(profile.typicalEnd).toBe(17.5 * 60);
+  expect(profile.averageOutsideWorkHoursMs).toBe(HOUR / 2);
+  expect(profile.hours.map((hour) => hour.hour)).toEqual([8, 12]);
+  expect(profile.hours[0].averageActiveMinutes).toBe(30);
+  expect(profile.hours[0].averageGroupDurationsMs).toEqual({
+    Development: 15 * 60_000,
+    Email: 10 * 60_000
+  });
+
+  const [withoutWorkHours] = buildWeekdayProfile(
+    mondays.map((entry) => ({ ...entry, outsideWorkHoursMs: null })),
+    [1]
+  );
+  expect(withoutWorkHours.averageOutsideWorkHoursMs).toBeNull();
+});

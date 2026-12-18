@@ -45,13 +45,12 @@ import {
 } from '../../../../shared/retrospection/Month';
 import ActivityBreakdownCard from '../ActivityBreakdownCard.vue';
 import ChangeBadge from './ChangeBadge.vue';
-import DaySpanChart from './DaySpanChart.vue';
 import HourWeekdayHeatmap from './HourWeekdayHeatmap.vue';
 import InfoTip from './InfoTip.vue';
 import InputInsights from './InputInsights.vue';
 import SelfReportPanel from './SelfReportPanel.vue';
 import VisitSplit from './VisitSplit.vue';
-import WeekdayProfileBars from './WeekdayProfileBars.vue';
+import WeekdayTimeline from './WeekdayTimeline.vue';
 
 const props = defineProps({
   month: { type: String, required: true }
@@ -127,12 +126,23 @@ const weekdayProfiles = computed(() =>
     (profile) => profile.activeDays > 0 || (profile.weekday !== 0 && profile.weekday !== 6)
   )
 );
-const weekdayGroupOrder = computed(() =>
-  Object.entries(groupTotals.value)
-    .filter(([group, durationMs]) => durationMs > 0 && !NON_ACTIVITY_GROUPS.has(group))
-    .sort((a, b) => b[1] - a[1])
-    .map(([group]) => group)
+const weekdayTimelineTitle = computed(() =>
+  dashboard.value?.workSchedule
+    ? 'Your typical day per weekday, within and outside your work hours'
+    : 'Your typical day per weekday'
 );
+/** Activities below this share of the month's activity are left out of the weekday legend. */
+const MIN_WEEKDAY_GROUP_SHARE = 0.005;
+const weekdayGroupOrder = computed(() => {
+  const entries = Object.entries(groupTotals.value).filter(
+    ([group, durationMs]) => durationMs > 0 && !NON_ACTIVITY_GROUPS.has(group)
+  );
+  const total = entries.reduce((sum, [, durationMs]) => sum + durationMs, 0);
+  return entries
+    .filter(([, durationMs]) => durationMs >= total * MIN_WEEKDAY_GROUP_SHARE)
+    .sort((a, b) => b[1] - a[1])
+    .map(([group]) => group);
+});
 /** Rows and columns for the pattern grids: no empty rows for one-off late evenings. */
 const gridBounds = computed(() =>
   getRegularGridBounds(
@@ -217,7 +227,10 @@ const TYPICAL_DAY_INFO = [
   'Only regular workdays count: days off with just a quick check are left out.'
 ].join('\n');
 const WEEKDAY_PROFILE_INFO = [
-  'Average active time on each weekday, split by activity.',
+  'Your typical day for each weekday, from your usual first to your usual last activity (median).',
+  'Colors show what you did in each hour. The taller an hour, the more active minutes it had on average (full height from 40 minutes).',
+  'The vertical lines mark the start and end of your work hours; activity outside them (and on days off) is faded. On the right: your average active time within your work hours, plus (+) the time outside them.',
+  'Click an activity in the legend to show only that one (in full color, also outside your work hours); the numbers on the right then show its average time.',
   'Days with only a little activity (less than 30% of your typical day, e.g. a holiday with a quick email check) are left out, so they do not pull the average down.',
   'Weekends only appear if you were active on them.'
 ].join('\n');
@@ -242,12 +255,6 @@ const COLLABORATION_INFO = [
   CLASSIFICATION_NOTE,
   'Meetings are currently underrepresented: they only count while a meeting app is in the foreground on this computer, and calendar data is not used yet.'
 ].join('\n');
-const DAY_SPAN_INFO = [
-  'One row per active day, from your first to your last activity.',
-  'The shaded band shows your work hours for that weekday; orange parts fall outside them.',
-  'The number on the right is your active time outside your work hours that day.'
-].join('\n');
-
 function formatMonthLabel(monthKey: string, options: Intl.DateTimeFormatOptions): string {
   const [year, month] = monthKey.split('-').map(Number);
   return new Date(year, month - 1, 1).toLocaleDateString(undefined, options);
@@ -528,7 +535,18 @@ onMounted(loadData);
         <!-- Time split -->
         <template v-if="showActivityInsights && breakdown.length">
           <h2 class="section-title">Where your time went</h2>
-          <div class="two-column">
+          <div class="tile">
+            <div class="tile-header mb-5">
+              <h3 class="tile-label">{{ weekdayTimelineTitle }}</h3>
+              <InfoTip :text="WEEKDAY_PROFILE_INFO" label="About your typical day per weekday" />
+            </div>
+            <WeekdayTimeline
+              :profiles="weekdayProfiles"
+              :group-order="weekdayGroupOrder"
+              :work-schedule="dashboard.workSchedule"
+            />
+          </div>
+          <div class="two-column mt-5">
             <ActivityBreakdownCard
               :title="`Activity Breakdown (top ${breakdown.length} activities)`"
               :info="breakdownInfo"
@@ -537,22 +555,6 @@ onMounted(loadData);
               :format-duration-fn="formatDurationShort"
               show-shares
             />
-            <div class="tile">
-              <div class="tile-header mb-5">
-                <h3 class="tile-label">Average active time per weekday</h3>
-                <InfoTip
-                  :text="WEEKDAY_PROFILE_INFO"
-                  label="About the average active time per weekday"
-                />
-              </div>
-              <WeekdayProfileBars :profiles="weekdayProfiles" :group-order="weekdayGroupOrder" />
-            </div>
-          </div>
-        </template>
-
-        <!-- Hour x weekday & outside work hours: side by side on wide screens -->
-        <template v-if="hasRegularHours || showWorkHoursSection">
-          <div class="mt-5" :class="{ 'two-column-wide': hasRegularHours && showWorkHoursSection }">
             <div v-if="hasRegularHours" class="tile">
               <div class="tile-header mb-5">
                 <h3 class="tile-label">Top activity per hour of day</h3>
@@ -563,18 +565,6 @@ onMounted(loadData);
                 :weekdays="gridBounds.weekdays"
                 :work-schedule="dashboard.workSchedule"
                 mode="activity"
-              />
-            </div>
-
-            <div v-if="showWorkHoursSection" class="tile">
-              <div class="tile-header mb-5">
-                <h3 class="tile-label">Activity outside of work hours</h3>
-                <InfoTip :text="DAY_SPAN_INFO" label="About activity outside of work hours" />
-              </div>
-              <DaySpanChart
-                :days="days"
-                :work-schedule="dashboard.workSchedule!"
-                :hour-range="hourRange"
               />
             </div>
           </div>

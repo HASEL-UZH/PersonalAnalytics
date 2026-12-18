@@ -274,6 +274,21 @@ export interface WeekdayProfile {
   /** Average active time per group on active days of this weekday. */
   averageGroupDurationsMs: ActivityGroupDurations;
   averageTotalMs: number;
+  /** Median first and last active minute on these days (see `getTypicalDaySpan`). */
+  typicalStart: number | null;
+  typicalEnd: number | null;
+  /** Average active time outside the work hours; `null` when work hours are disabled. */
+  averageOutsideWorkHoursMs: number | null;
+  /** Average activity per hour of the workday, sorted by hour (hours past midnight run past 23). */
+  hours: WeekdayProfileHour[];
+}
+
+export interface WeekdayProfileHour {
+  hour: number;
+  /** Days (of the averaged ones) with any activity in this hour. */
+  activeDayCount: number;
+  averageActiveMinutes: number;
+  averageGroupDurationsMs: ActivityGroupDurations;
 }
 
 /** Days with less active time than this share of the median active day count as days off. */
@@ -321,13 +336,66 @@ export function buildWeekdayProfile(
           weekdayDays.length ? durationMs / weekdayDays.length : 0
         ])
     );
+    // The days are already regular, so no second filter (as getTypicalDaySpan would apply).
+    const spanDays = weekdayDays.filter(
+      (day) => day.firstActiveMinute !== null && day.lastActiveMinute !== null
+    );
+    const span = spanDays.length
+      ? {
+          start: medianOf(spanDays.map((day) => day.firstActiveMinute!)),
+          end: medianOf(spanDays.map((day) => day.lastActiveMinute!))
+        }
+      : null;
+    const outsideValues = weekdayDays.map((day) => day.outsideWorkHoursMs);
     return {
       weekday,
       activeDays: weekdayDays.length,
       averageGroupDurationsMs,
-      averageTotalMs: Object.values(averageGroupDurationsMs).reduce((sum, value) => sum + value, 0)
+      averageTotalMs: Object.values(averageGroupDurationsMs).reduce((sum, value) => sum + value, 0),
+      typicalStart: span?.start ?? null,
+      typicalEnd: span?.end ?? null,
+      averageOutsideWorkHoursMs:
+        weekdayDays.length && outsideValues.some((value) => value !== null)
+          ? outsideValues.reduce((sum: number, value) => sum + (value ?? 0), 0) / weekdayDays.length
+          : null,
+      hours: averageHours(weekdayDays)
     };
   });
+}
+
+function averageHours(days: RetrospectionDailyAggregate[]): WeekdayProfileHour[] {
+  if (!days.length) return [];
+  const hours = new Set<number>();
+  days.forEach((day) => {
+    Object.keys(day.hourlyActiveMinutes).forEach((hour) => hours.add(Number(hour)));
+    Object.keys(day.hourlyGroupDurationsMs).forEach((hour) => hours.add(Number(hour)));
+  });
+  return [...hours]
+    .sort((a, b) => a - b)
+    .map((hour) => {
+      const groupTotals: ActivityGroupDurations = {};
+      let activeMinutes = 0;
+      let activeDayCount = 0;
+      days.forEach((day) => {
+        activeMinutes += day.hourlyActiveMinutes[hour] ?? 0;
+        if ((day.hourlyActiveMinutes[hour] ?? 0) > 0) activeDayCount++;
+        Object.entries(day.hourlyGroupDurationsMs[hour] ?? {}).forEach(([group, durationMs]) => {
+          if (NON_ACTIVITY_GROUPS.has(group)) return;
+          groupTotals[group] = (groupTotals[group] ?? 0) + durationMs;
+        });
+      });
+      return {
+        hour,
+        activeDayCount,
+        averageActiveMinutes: activeMinutes / days.length,
+        averageGroupDurationsMs: Object.fromEntries(
+          Object.entries(groupTotals).map(([group, durationMs]) => [
+            group,
+            durationMs / days.length
+          ])
+        )
+      };
+    });
 }
 
 // ---------------------------------------------------------------------------------------------
