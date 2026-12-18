@@ -52,6 +52,7 @@ import InputInsights from './InputInsights.vue';
 import SelfReportPanel from './SelfReportPanel.vue';
 import VisitSplit from './VisitSplit.vue';
 import WeekdayTimeline from './WeekdayTimeline.vue';
+import ShowMoreToggle from './ShowMoreToggle.vue';
 
 const props = defineProps({
   month: { type: String, required: true }
@@ -126,6 +127,12 @@ const weekdayProfiles = computed(() =>
   buildWeekdayProfile(days.value, weekdays.value).filter(
     (profile) => profile.activeDays > 0 || (profile.weekday !== 0 && profile.weekday !== 6)
   )
+);
+const showTimeDetails = ref(false);
+const timeDetailsLabel = computed(() =>
+  hasRegularHours.value
+    ? 'Show activity breakdown, solo work vs. collaboration per hour, distraction and collaboration'
+    : 'Show activity breakdown, distraction and collaboration'
 );
 const weekdayTimelineTitle = computed(() =>
   dashboard.value?.workSchedule
@@ -550,117 +557,121 @@ onMounted(loadData);
               :work-schedule="dashboard.workSchedule"
             />
           </div>
-          <div class="two-column mt-5">
-            <ActivityBreakdownCard
-              :title="`Activity Breakdown (top ${breakdown.length} activities)`"
-              :info="breakdownInfo"
-              :items="breakdown"
-              :share-deltas="previousMonth ? shareDeltas : null"
-              :format-duration-fn="formatDurationShort"
-              show-shares
-            />
-            <div v-if="hasRegularHours" class="tile">
-              <div class="tile-header mb-5">
-                <h3 class="tile-label">Solo work, collaboration and distraction per hour of day</h3>
-                <InfoTip
-                  :text="WORK_MODE_GRID_INFO"
-                  label="About solo work, collaboration and distraction per hour of day"
-                />
-              </div>
-              <HourWeekdayHeatmap
-                :rows="hourGrid"
-                :weekdays="gridBounds.weekdays"
-                :work-schedule="dashboard.workSchedule"
-                mode="workMode"
+          <ShowMoreToggle v-model="showTimeDetails" class="mt-1" :label="timeDetailsLabel" />
+          <div v-if="showTimeDetails" class="mt-3">
+            <div class="two-column">
+              <ActivityBreakdownCard
+                :title="`Activity Breakdown (top ${breakdown.length} activities)`"
+                :info="breakdownInfo"
+                :items="breakdown"
+                :share-deltas="previousMonth ? shareDeltas : null"
+                :format-duration-fn="formatDurationShort"
+                show-shares
               />
+              <div v-if="hasRegularHours" class="tile">
+                <div class="tile-header mb-5">
+                  <h3 class="tile-label">
+                    Solo work, collaboration and distraction per hour of day
+                  </h3>
+                  <InfoTip
+                    :text="WORK_MODE_GRID_INFO"
+                    label="About solo work, collaboration and distraction per hour of day"
+                  />
+                </div>
+                <HourWeekdayHeatmap
+                  :rows="hourGrid"
+                  :weekdays="gridBounds.weekdays"
+                  :work-schedule="dashboard.workSchedule"
+                  mode="workMode"
+                />
+              </div>
             </div>
-          </div>
-        </template>
+            <!-- Distraction & collaboration -->
+            <div class="two-column mt-5">
+              <div class="tile flex flex-col">
+                <div class="tile-header">
+                  <h3 class="tile-label">
+                    Distraction from social media and work-unrelated browsing
+                  </h3>
+                  <InfoTip :text="DISTRACTION_INFO" label="About distraction" />
+                </div>
+                <p v-if="!distraction.durationMs" class="tile-note mt-2">
+                  No time on social media or work-unrelated browsing this month.
+                </p>
+                <div v-else class="mt-2 flex flex-wrap items-baseline gap-x-2">
+                  <span class="tile-value">{{ formatPercent(distraction.shareOfActiveTime) }}</span>
+                  <span class="text-sm">of your active time</span>
+                  <ChangeBadge
+                    v-if="distractionShareDelta !== null"
+                    :value="distractionShareDelta"
+                    unit="pp"
+                    sentiment="lowerIsBetter"
+                    :comparison-label="comparisonLabel"
+                  />
+                </div>
+                <div v-if="distraction.durationMs" class="tile-note">
+                  {{ formatDurationOneDecimal(distraction.durationMs) }} in total<template
+                    v-if="distraction.visitCount"
+                  >
+                    · on average {{ distraction.averageVisitsPerActiveDay.toFixed(1) }} visits per
+                    day you used the computer</template
+                  >
+                </div>
 
-        <!-- Distraction & collaboration -->
-        <template v-if="showActivityInsights">
-          <div class="two-column mt-5">
-            <div class="tile flex flex-col">
-              <div class="tile-header">
-                <h3 class="tile-label">
-                  Distraction from social media and work-unrelated browsing
-                </h3>
-                <InfoTip :text="DISTRACTION_INFO" label="About distraction" />
-              </div>
-              <p v-if="!distraction.durationMs" class="tile-note mt-2">
-                No time on social media or work-unrelated browsing this month.
-              </p>
-              <div v-else class="mt-2 flex flex-wrap items-baseline gap-x-2">
-                <span class="tile-value">{{ formatPercent(distraction.shareOfActiveTime) }}</span>
-                <span class="text-sm">of your active time</span>
-                <ChangeBadge
-                  v-if="distractionShareDelta !== null"
-                  :value="distractionShareDelta"
-                  unit="pp"
-                  sentiment="lowerIsBetter"
-                  :comparison-label="comparisonLabel"
-                />
-              </div>
-              <div v-if="distraction.durationMs" class="tile-note">
-                {{ formatDurationOneDecimal(distraction.durationMs) }} in total<template
-                  v-if="distraction.visitCount"
-                >
-                  · on average {{ distraction.averageVisitsPerActiveDay.toFixed(1) }} visits per day
-                  you used the computer</template
-                >
-              </div>
-
-              <template v-if="distraction.visitCount">
-                <VisitSplit
-                  class="mt-4"
-                  :quick-count="distraction.quickVisitCount"
-                  :long-count="distraction.visitCount - distraction.quickVisitCount"
-                  :quick-duration-ms="distraction.quickVisitDurationMs"
-                  :long-duration-ms="distraction.longVisitDurationMs"
-                  :color="distractionColor"
-                />
-              </template>
-            </div>
-
-            <div class="tile flex flex-col">
-              <div class="tile-header">
-                <h3 class="tile-label">
-                  Collaboration through email, instant messaging and meetings
-                </h3>
-                <InfoTip :text="COLLABORATION_INFO" label="About collaboration" />
-              </div>
-              <p v-if="!collaboration.durationMs" class="tile-note mt-2">
-                No time on email, instant messaging or meetings this month.
-              </p>
-              <div v-else class="mt-2 flex flex-wrap items-baseline gap-x-2">
-                <span class="tile-value">{{ formatPercent(collaboration.shareOfActiveTime) }}</span>
-                <span class="text-sm">of your active time</span>
-                <ChangeBadge
-                  v-if="collaborationShareDelta !== null"
-                  :value="collaborationShareDelta"
-                  unit="pp"
-                  :comparison-label="comparisonLabel"
-                />
-              </div>
-              <div v-if="collaboration.durationMs" class="tile-note">
-                {{ formatDurationOneDecimal(collaboration.durationMs) }} in total<template
-                  v-if="collaboration.visitCount"
-                >
-                  · on average {{ Math.round(collaboration.averageVisitsPerActiveDay) }} visits per
-                  day you used the computer</template
-                >
+                <template v-if="distraction.visitCount">
+                  <VisitSplit
+                    class="mt-4"
+                    :quick-count="distraction.quickVisitCount"
+                    :long-count="distraction.visitCount - distraction.quickVisitCount"
+                    :quick-duration-ms="distraction.quickVisitDurationMs"
+                    :long-duration-ms="distraction.longVisitDurationMs"
+                    :color="distractionColor"
+                  />
+                </template>
               </div>
 
-              <template v-if="collaboration.visitCount">
-                <VisitSplit
-                  class="mt-4"
-                  :quick-count="collaboration.quickVisitCount"
-                  :long-count="collaboration.visitCount - collaboration.quickVisitCount"
-                  :quick-duration-ms="collaboration.quickVisitDurationMs"
-                  :long-duration-ms="collaboration.longVisitDurationMs"
-                  :color="collaborationColor"
-                />
-              </template>
+              <div class="tile flex flex-col">
+                <div class="tile-header">
+                  <h3 class="tile-label">
+                    Collaboration through email, instant messaging and meetings
+                  </h3>
+                  <InfoTip :text="COLLABORATION_INFO" label="About collaboration" />
+                </div>
+                <p v-if="!collaboration.durationMs" class="tile-note mt-2">
+                  No time on email, instant messaging or meetings this month.
+                </p>
+                <div v-else class="mt-2 flex flex-wrap items-baseline gap-x-2">
+                  <span class="tile-value">{{
+                    formatPercent(collaboration.shareOfActiveTime)
+                  }}</span>
+                  <span class="text-sm">of your active time</span>
+                  <ChangeBadge
+                    v-if="collaborationShareDelta !== null"
+                    :value="collaborationShareDelta"
+                    unit="pp"
+                    :comparison-label="comparisonLabel"
+                  />
+                </div>
+                <div v-if="collaboration.durationMs" class="tile-note">
+                  {{ formatDurationOneDecimal(collaboration.durationMs) }} in total<template
+                    v-if="collaboration.visitCount"
+                  >
+                    · on average {{ Math.round(collaboration.averageVisitsPerActiveDay) }} visits
+                    per day you used the computer</template
+                  >
+                </div>
+
+                <template v-if="collaboration.visitCount">
+                  <VisitSplit
+                    class="mt-4"
+                    :quick-count="collaboration.quickVisitCount"
+                    :long-count="collaboration.visitCount - collaboration.quickVisitCount"
+                    :quick-duration-ms="collaboration.quickVisitDurationMs"
+                    :long-duration-ms="collaboration.longVisitDurationMs"
+                    :color="collaborationColor"
+                  />
+                </template>
+              </div>
             </div>
           </div>
         </template>

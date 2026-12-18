@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, type PropType } from 'vue';
+import { computed, ref, type PropType } from 'vue';
 import type { WorkHoursDto } from '../../../../shared/dto/WorkHoursDto';
 import type { RetrospectionDailyAggregate } from '../../../utils/retrospection/monthlyTypes';
 import { buildInputInsights, formatEquivalent } from '../../../utils/retrospection/monthlyInsights';
@@ -8,6 +8,7 @@ import { ACTIVITY_LABELS, getActivityGroupColor } from '../../../utils/retrospec
 import FunIcon from './FunIcon.vue';
 import HourWeekdayHeatmap from './HourWeekdayHeatmap.vue';
 import InfoTip from './InfoTip.vue';
+import ShowMoreToggle from './ShowMoreToggle.vue';
 import { formatCompactNumber } from './chartHelpers';
 
 const props = defineProps({
@@ -20,6 +21,13 @@ const props = defineProps({
 });
 
 const insights = computed(() => buildInputInsights(props.days));
+
+const showDetails = ref(false);
+const detailsLabel = computed(() =>
+  insights.value.groupRates.length
+    ? 'Show typing and clicking per activity, and when you type the most'
+    : 'Show when you type the most'
+);
 
 // Info texts: one short paragraph per line (InfoTip shows each line as its own paragraph).
 const KEYSTROKES_INFO = [
@@ -80,7 +88,7 @@ function formatNumber(value: number, digits = 0): string {
 </script>
 
 <template>
-  <div class="space-y-5">
+  <div>
     <!-- Playful equivalents: the comparison leads, the measured value follows in gray. -->
     <div class="fun-grid">
       <div class="tile">
@@ -144,60 +152,63 @@ function formatNumber(value: number, digits = 0): string {
       </div>
     </div>
 
-    <div class="two-column">
-      <div v-if="insights.groupRates.length" class="tile">
-        <div class="tile-header mb-5">
-          <h3 class="tile-label">Keystrokes and clicks per minute, by activity</h3>
-          <InfoTip :text="RATES_INFO" label="About keystrokes and clicks per minute" />
+    <div>
+      <ShowMoreToggle v-model="showDetails" class="mt-1" :label="detailsLabel" />
+      <div v-if="showDetails" class="two-column mt-3">
+        <div v-if="insights.groupRates.length" class="tile">
+          <div class="tile-header mb-5">
+            <h3 class="tile-label">Keystrokes and clicks per minute, by activity</h3>
+            <InfoTip :text="RATES_INFO" label="About keystrokes and clicks per minute" />
+          </div>
+          <div class="rate-row rate-head" aria-hidden="true">
+            <span></span>
+            <span class="rate-keys-text col-span-2">Keystrokes</span>
+            <span class="rate-clicks-text col-span-2">Clicks</span>
+          </div>
+          <ul class="m-0 mt-1.5 list-none space-y-2 p-0">
+            <li v-for="rate in insights.groupRates" :key="rate.group" class="rate-row">
+              <span class="flex min-w-0 items-center gap-1.5 text-sm">
+                <span
+                  class="legend-swatch"
+                  :style="{ backgroundColor: getActivityGroupColor(rate.group) }"
+                ></span>
+                <span class="truncate">{{ ACTIVITY_LABELS[rate.group] ?? rate.group }}</span>
+              </span>
+              <span class="rate-track" aria-hidden="true">
+                <span
+                  class="rate-bar rate-keys"
+                  :style="{ width: `${(rate.keysPerMinute / maxKeysPerMinute) * 100}%` }"
+                ></span>
+              </span>
+              <span class="rate-value rate-keys-text">{{ formatNumber(rate.keysPerMinute) }}</span>
+              <span class="rate-track" aria-hidden="true">
+                <span
+                  class="rate-bar rate-clicks"
+                  :style="{ width: `${(rate.clicksPerMinute / maxClicksPerMinute) * 100}%` }"
+                ></span>
+              </span>
+              <span class="rate-value rate-clicks-text">
+                {{ formatNumber(rate.clicksPerMinute, 1) }}
+              </span>
+            </li>
+          </ul>
         </div>
-        <div class="rate-row rate-head" aria-hidden="true">
-          <span></span>
-          <span class="rate-keys-text col-span-2">Keystrokes</span>
-          <span class="rate-clicks-text col-span-2">Clicks</span>
-        </div>
-        <ul class="m-0 mt-1.5 list-none space-y-2 p-0">
-          <li v-for="rate in insights.groupRates" :key="rate.group" class="rate-row">
-            <span class="flex min-w-0 items-center gap-1.5 text-sm">
-              <span
-                class="legend-swatch"
-                :style="{ backgroundColor: getActivityGroupColor(rate.group) }"
-              ></span>
-              <span class="truncate">{{ ACTIVITY_LABELS[rate.group] ?? rate.group }}</span>
-            </span>
-            <span class="rate-track" aria-hidden="true">
-              <span
-                class="rate-bar rate-keys"
-                :style="{ width: `${(rate.keysPerMinute / maxKeysPerMinute) * 100}%` }"
-              ></span>
-            </span>
-            <span class="rate-value rate-keys-text">{{ formatNumber(rate.keysPerMinute) }}</span>
-            <span class="rate-track" aria-hidden="true">
-              <span
-                class="rate-bar rate-clicks"
-                :style="{ width: `${(rate.clicksPerMinute / maxClicksPerMinute) * 100}%` }"
-              ></span>
-            </span>
-            <span class="rate-value rate-clicks-text">
-              {{ formatNumber(rate.clicksPerMinute, 1) }}
-            </span>
-          </li>
-        </ul>
-      </div>
 
-      <div class="tile">
-        <div class="tile-header mb-5">
-          <h3 class="tile-label">When you type the most</h3>
-          <InfoTip :text="TYPING_INFO" label="About when you type the most" />
+        <div class="tile">
+          <div class="tile-header mb-5">
+            <h3 class="tile-label">When you type the most</h3>
+            <InfoTip :text="TYPING_INFO" label="About when you type the most" />
+          </div>
+          <HourWeekdayHeatmap
+            :rows="typingGrid"
+            :weekdays="weekdays"
+            :work-schedule="workSchedule"
+            mode="value"
+            value-label="Keystrokes"
+            low-label="Less typing"
+            high-label="More typing"
+          />
         </div>
-        <HourWeekdayHeatmap
-          :rows="typingGrid"
-          :weekdays="weekdays"
-          :work-schedule="workSchedule"
-          mode="value"
-          value-label="Keystrokes"
-          low-label="Less typing"
-          high-label="More typing"
-        />
       </div>
     </div>
   </div>
