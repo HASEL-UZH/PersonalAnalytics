@@ -16,6 +16,7 @@ import type {
 import type { RetrospectionWorkdayRange } from '../../shared/retrospection/Workday';
 import type { RetrospectionDashboard } from './retrospection/types';
 import type { MonthlyRetrospectionDashboard } from './retrospection/monthlyTypes';
+import type { WeeklyBadge } from './retrospection/weeklyBadges';
 
 type Commands = {
   createExperienceSample: (
@@ -68,6 +69,7 @@ type Commands = {
     workdayRange: RetrospectionWorkdayRange
   ) => Promise<RetrospectionDashboard>;
   retrospectionGetMonthlyDashboard: (month: string) => Promise<MonthlyRetrospectionDashboard>;
+  retrospectionGetWeeklyBadges: (weekKeys: string[]) => Promise<WeeklyBadge[]>;
   openRetrospection: () => Promise<void>;
   closeRetrospectionWindow: () => void;
   createDailySurveyResponses: (

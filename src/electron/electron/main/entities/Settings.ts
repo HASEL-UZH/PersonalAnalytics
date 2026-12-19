@@ -62,6 +62,14 @@ export class Settings extends BaseEntity {
   @Column({ type: 'text', nullable: true })
   lastMonthlyRetrospectionAnnounced: string | null;
 
+  /** 1 when the participant switched off the weekly badges in the settings. */
+  @Column({ type: 'integer', default: 0 })
+  userDisabledWeeklyBadges: number;
+
+  /** Last week (its Monday, `YYYY-MM-DD`) whose badge was announced or skipped. */
+  @Column({ type: 'text', nullable: true })
+  lastWeeklyBadgeAnnounced: string | null;
+
   @Column('datetime', { nullable: true })
   nextDailySurveyMorningInvocation: Date | null;
 

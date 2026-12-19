@@ -159,7 +159,7 @@ app.whenReady().then(async () => {
 
     if (studyConfig.enableRetrospection ?? true) {
       const workSchedule = await workScheduleService.getWorkSchedule();
-      const schedulingService = new SchedulingService(windowService, workSchedule);
+      const schedulingService = new SchedulingService(windowService, workSchedule, experienceSamplingService);
       ipcHandler.setSchedulingService(schedulingService);
     }
 

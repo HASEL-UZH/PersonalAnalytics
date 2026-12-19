@@ -18,6 +18,7 @@ const studyConfig: StudyConfiguration = {
   displayDaysParticipated: true,
   showActiveTimesInOnboarding: true,
   enableRetrospection: true,
+  enableWeeklyBadges: true,
   trackers: {
     enabledWorkHours: true,
     windowActivityTracker: {

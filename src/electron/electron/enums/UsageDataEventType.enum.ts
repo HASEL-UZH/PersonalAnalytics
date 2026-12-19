@@ -15,5 +15,7 @@ export enum UsageDataEventType {
   DailySurveyOpened = 'DAILY_SURVEY_OPENED',
   DailySurveyCompleted = 'DAILY_SURVEY_COMPLETED',
   DailySurveySkipped = 'DAILY_SURVEY_SKIPPED',
-  DailySurveyPostponed = 'DAILY_SURVEY_POSTPONED'
+  DailySurveyPostponed = 'DAILY_SURVEY_POSTPONED',
+  RetrospectionOpened = 'RETROSPECTION_OPENED',
+  WeeklyBadgeRevealed = 'WEEKLY_BADGE_REVEALED'
 }

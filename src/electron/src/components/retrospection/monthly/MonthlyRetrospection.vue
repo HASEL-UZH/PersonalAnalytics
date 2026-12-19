@@ -53,6 +53,7 @@ import SelfReportPanel from './SelfReportPanel.vue';
 import VisitSplit from './VisitSplit.vue';
 import WeekdayTimeline from './WeekdayTimeline.vue';
 import ShowMoreToggle from './ShowMoreToggle.vue';
+import WeeklyBadgeShelf from '../weekly/WeeklyBadgeShelf.vue';
 
 const props = defineProps({
   month: { type: String, required: true }
@@ -542,6 +543,8 @@ onMounted(loadData);
             <div class="tile-note">First and last activity</div>
           </div>
         </div>
+
+        <WeeklyBadgeShelf v-if="showActivityInsights" :month="month" />
 
         <!-- Time split -->
         <template v-if="showActivityInsights && breakdown.length">

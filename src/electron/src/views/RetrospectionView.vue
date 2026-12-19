@@ -20,6 +20,9 @@ import StackedBarChart from '../components/StackedBarChart.vue';
 import ActivityBreakdownCard from '../components/retrospection/ActivityBreakdownCard.vue';
 import MonthlyRetrospection from '../components/retrospection/monthly/MonthlyRetrospection.vue';
 import { formatMonthKey } from '../../shared/retrospection/Month';
+import { isWeekKey } from '../../shared/retrospection/Week';
+import type { WeeklyBadge } from '../utils/retrospection/weeklyBadges';
+import WeeklyBadgeDialog from '../components/retrospection/weekly/WeeklyBadgeDialog.vue';
 import SelfReportTimelineChart from '../components/SelfReportTimelineChart.vue';
 import RetrospectionTopItemsCard from '../components/RetrospectionTopItemsCard.vue';
 import type ExperienceSamplingDto from '../../shared/dto/ExperienceSamplingDto';
@@ -51,6 +54,19 @@ watch(
     viewMode.value = 'month';
   }
 );
+// `?week=YYYY-MM-DD` (its Monday) reveals that week's badge, e.g. from the weekly badge notification.
+const revealedBadge = ref<WeeklyBadge | null>(null);
+async function revealRequestedBadge(): Promise<void> {
+  const week = route.query.week;
+  if (!isWeekKey(week)) return;
+  try {
+    const [badge] = await typedIpcRenderer.invoke('retrospectionGetWeeklyBadges', [week]);
+    revealedBadge.value = badge ?? null;
+  } catch (error) {
+    console.error('Error loading the weekly badge', error);
+  }
+}
+watch(() => route.query.week, revealRequestedBadge, { immediate: true });
 const selectedDay = ref(formatDateInputValue(new Date()));
 const timezoneVersion = ref(0);
 const allWindowActivities = ref<ActivitySessions[]>([]);
@@ -424,6 +440,8 @@ function getDayLabel(day: string): string {
 </script>
 
 <template>
+  <WeeklyBadgeDialog v-if="revealedBadge" :badge="revealedBadge" @close="revealedBadge = null" />
+
   <MonthlyRetrospection
     v-if="viewMode === 'month'"
     v-model:month="selectedMonth"

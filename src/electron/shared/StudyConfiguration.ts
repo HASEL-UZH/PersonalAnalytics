@@ -100,4 +100,10 @@ export interface StudyConfiguration {
   displayDaysParticipated: boolean;
   showActiveTimesInOnboarding?: boolean;
   enableRetrospection?: boolean;
+  /**
+   * A playful badge that sums up each week in the retrospection, announced at the end of the last
+   * workday of the week (default: true when the retrospection is enabled). Gamification can
+   * influence behavior, so studies can switch it off.
+   */
+  enableWeeklyBadges?: boolean;
 }

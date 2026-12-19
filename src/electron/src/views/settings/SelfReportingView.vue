@@ -4,14 +4,17 @@ import Switch from '../../components/Switch.vue'
 import studyConfig from '../../../shared/study.config'
 import typedIpcRenderer from '../../utils/typedIpcRenderer'
 import type { ExperienceSamplingQuestion } from '../../../shared/StudyConfiguration'
+import { areWeeklyBadgesEnabledInStudy } from '../../../shared/retrospection/Week'
 
 const es = studyConfig.trackers.experienceSamplingTracker
 const allowUserToDisable = es.allowUserToDisable ?? true
 const allowUserToChangeInterval = es.allowUserToChangeInterval ?? true
 const enableRetrospection = studyConfig.enableRetrospection ?? true
+const enableWeeklyBadges = areWeeklyBadgesEnabledInStudy(studyConfig)
 
 const disabled = ref(false)
 const retrospectionDisabled = ref(false)
+const weeklyBadgesDisabled = ref(false)
 const selectedInterval = ref<number | null>(null)
 
 const intervalOptions = computed<number[]>(
@@ -51,6 +54,7 @@ async function load() {
   const settings: any = await typedIpcRenderer.invoke('getSettings')
   disabled.value = (settings.userDisabledExperienceSampling ?? 0) === 1
   retrospectionDisabled.value = (settings.userDisabledRetrospection ?? 0) === 1
+  weeklyBadgesDisabled.value = (settings.userDisabledWeeklyBadges ?? 0) === 1
   selectedInterval.value =
     settings.userDefinedExperienceSamplingInterval_h ?? null
 }
@@ -72,6 +76,16 @@ const onChangeRetrospectionEnabled = async (e: Event) => {
     'setSettingsProp',
     'userDisabledRetrospection',
     retrospectionDisabled.value ? 1 : 0
+  )
+}
+
+const onChangeWeeklyBadgesEnabled = async (e: Event) => {
+  const isChecked = (e.target as HTMLInputElement).checked
+  weeklyBadgesDisabled.value = !isChecked
+  await typedIpcRenderer.invoke(
+    'setSettingsProp',
+    'userDisabledWeeklyBadges',
+    weeklyBadgesDisabled.value ? 1 : 0
   )
 }
 
@@ -158,6 +172,13 @@ onMounted(load)
           :modelValue="!retrospectionDisabled"
           :label="'Automatically open retrospection at the end of the workday'"
           :on-change="onChangeRetrospectionEnabled"
+        />
+      </div>
+      <div v-if="enableWeeklyBadges" class="mb-6">
+        <Switch
+          :modelValue="!weeklyBadgesDisabled"
+          :label="'Show a weekly badge that playfully sums up your week'"
+          :on-change="onChangeWeeklyBadgesEnabled"
         />
       </div>
     </article>

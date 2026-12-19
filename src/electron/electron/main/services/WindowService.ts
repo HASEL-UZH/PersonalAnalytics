@@ -14,6 +14,12 @@ import { Settings } from '../entities/Settings'
 
 const LOG = getMainLogger('WindowService')
 
+/** What the retrospection opens on: a month's monthly view and/or a week's badge. */
+export interface RetrospectionWindowView {
+  month?: string
+  week?: string
+}
+
 export class WindowService {
   private readonly appUpdaterService: AppUpdaterService
   private tray: Tray | null = null
@@ -24,6 +30,8 @@ export class WindowService {
   private dataExportWindow: BrowserWindow | null = null
   private settingsWindow: BrowserWindow | null = null
   private retrospectionWindow: BrowserWindow | null = null
+  // TODO: temporary, for testing the weekly badge notification (dev mode only); remove later.
+  private showWeeklyBadgeNotification: (() => Promise<void>) | null = null
 
   private hasOpenedDataExportUrl: boolean = false;
   private hasRevealedDataEportFolder: boolean = false;
@@ -395,29 +403,39 @@ export class WindowService {
   }
 
   /**
-   * Opens the retrospection, or brings it to the front. With `month` (`YYYY-MM`), it shows the
-   * monthly view of that month; an open window keeps its position and size and only reloads.
+   * Opens the retrospection, or brings it to the front. With a `view`, it shows the monthly view of
+   * a month (`YYYY-MM`) or reveals a week's badge (`week`: its Monday, `YYYY-MM-DD`); an open window
+   * keeps its position and size and only reloads. Each opening is logged as usage data, with who
+   * opened it: `scheduled` (the end of the workday) or the user, directly or from a notification.
    */
-  public async focusOrCreateRetrospectionWindow(month?: string): Promise<void> {
-    if (month && this.retrospectionWindow) {
-      const window = this.retrospectionWindow
-      if (window.isMinimized()) {
-        window.restore()
-      }
-      window.show()
-      window.focus()
-      await this.loadRetrospectionPage(window, month)
+  public async focusOrCreateRetrospectionWindow(
+    view: RetrospectionWindowView = {},
+    openedBy: 'user' | 'notification' | 'scheduled' = 'user'
+  ): Promise<void> {
+    const target = view.week ? `week=${view.week}` : view.month ? `month=${view.month}` : null
+    UsageDataService.createNewUsageDataEvent(
+      UsageDataEventType.RetrospectionOpened,
+      target ? `${openedBy}:${target}` : openedBy
+    ).catch((error) => LOG.error('Error logging the retrospection opening', error))
+
+    const window = this.retrospectionWindow
+    if (!window) {
+      await this.createRetrospectionWindow(view)
       return
     }
-    if (this.retrospectionWindow) {
-      if (this.retrospectionWindow.isMinimized()) {
-        this.retrospectionWindow.restore()
-      }
-      this.retrospectionWindow.show()
-      this.retrospectionWindow.focus()
-    } else {
-      await this.createRetrospectionWindow()
+    if (window.isMinimized()) {
+      window.restore()
     }
+    window.show()
+    window.focus()
+    if (target) {
+      await this.loadRetrospectionPage(window, view)
+    }
+  }
+
+  /** TODO: temporary, for testing: the dev mode tray item shows the weekly badge notification now. */
+  public setWeeklyBadgeNotificationTrigger(trigger: () => Promise<void>): void {
+    this.showWeeklyBadgeNotification = trigger
   }
 
   public closeRetrospectionWindow() {
@@ -427,9 +445,17 @@ export class WindowService {
     }
   }
 
-  /** Loads the retrospection page; with `month`, it opens on the monthly view of that month. */
-  private async loadRetrospectionPage(window: BrowserWindow, month?: string): Promise<void> {
-    const hash = month ? `retrospection?month=${month}` : 'retrospection'
+  /** Loads the retrospection page, on the monthly view of a month or revealing a week's badge. */
+  private async loadRetrospectionPage(
+    window: BrowserWindow,
+    view: RetrospectionWindowView = {}
+  ): Promise<void> {
+    const query = view.week
+      ? `?week=${view.week}${view.month ? `&month=${view.month}` : ''}`
+      : view.month
+        ? `?month=${view.month}`
+        : ''
+    const hash = `retrospection${query}`
     if (process.env.VITE_DEV_SERVER_URL) {
       await window.loadURL(`${process.env.VITE_DEV_SERVER_URL}#${hash}`)
     } else {
@@ -437,7 +463,7 @@ export class WindowService {
     }
   }
 
-  private async createRetrospectionWindow(month?: string) {
+  private async createRetrospectionWindow(view: RetrospectionWindowView = {}) {
     this.closeRetrospectionWindow()
 
     const __filename = fileURLToPath(import.meta.url)
@@ -470,7 +496,7 @@ export class WindowService {
     // the window hidden until then instead of showing the page's loading state.
     window.show()
 
-    await this.loadRetrospectionPage(window, month)
+    await this.loadRetrospectionPage(window, view)
   }
 
   private destroyDataExportWindow() {
@@ -731,6 +757,16 @@ export class WindowService {
         label: '[DEV MODE] Onboarding',
         click: () => this.createOnboardingWindow(),
         visible: is.dev
+      },
+      {
+        // TODO: temporary, for testing the weekly badge notification; remove later.
+        label: '[DEV MODE] Show Weekly Badge Notification',
+        click: (): void => {
+          this.showWeeklyBadgeNotification?.().catch((error) =>
+            LOG.error('Error showing the weekly badge notification', error)
+          )
+        },
+        visible: is.dev && (studyConfig.enableWeeklyBadges ?? true)
       },
       {
         label: '[DEV MODE] Open App Folder',

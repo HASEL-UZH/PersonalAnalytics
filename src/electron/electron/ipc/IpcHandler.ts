@@ -27,6 +27,13 @@ import DOMPurify from 'dompurify';
 import { WorkScheduleService } from 'electron/main/services/WorkScheduleService';
 import { WorkHoursDto } from 'shared/dto/WorkHoursDto';
 import { getRetrospectionActivityDashboard } from '../main/services/RetrospectionService';
+import {
+  areWeeklyBadgesEnabled,
+  getSelfReportLoader,
+  getWeeklyBadges
+} from '../main/services/WeeklyBadgeService';
+import type { WeeklyBadge } from '../../src/utils/retrospection/weeklyBadges';
+import { isWeekKey } from '../../shared/retrospection/Week';
 import type {
   RetrospectionDashboard,
   RetrospectionDataSection
@@ -137,6 +144,7 @@ export class IpcHandler {
       triggerPermissionCheckScreenRecording: this.triggerPermissionCheckScreenRecording,
       retrospectionGetDashboard: this.retrospectionGetDashboard,
       retrospectionGetMonthlyDashboard: this.retrospectionGetMonthlyDashboard,
+      retrospectionGetWeeklyBadges: this.retrospectionGetWeeklyBadges,
       openRetrospection: this.openRetrospection,
       closeRetrospectionWindow: this.closeRetrospectionWindow,
       createDailySurveyResponses: this.createDailySurveyResponses,
@@ -519,6 +527,22 @@ export class IpcHandler {
       trackerAvailability,
       errors
     };
+  }
+
+  /** Badges of up to 12 weeks (their Mondays), e.g. the weeks of a month for the badge shelf. */
+  private async retrospectionGetWeeklyBadges(weekKeys: string[]): Promise<WeeklyBadge[]> {
+    if (!areWeeklyBadgesEnabled() || !Array.isArray(weekKeys)) return [];
+    const settings = await Settings.findOneBy({ onlyOneEntityShouldExist: 1 });
+    if (!settings || settings.userDisabledWeeklyBadges === 1) return [];
+    const workSchedule =
+      studyConfig.trackers.enabledWorkHours && settings.enabledWorkHours
+        ? await this.workScheduleService.getWorkSchedule()
+        : null;
+    return getWeeklyBadges(weekKeys.filter(isWeekKey).slice(0, 12), {
+      workSchedule,
+      loadSelfReports: getSelfReportLoader(this.experienceSamplingService),
+      revealedBy: 'retrospection'
+    });
   }
 
   private async openRetrospection(): Promise<void> {
