@@ -43,8 +43,6 @@ export class SchedulingService {
     this.workSchedule = workSchedule
     LOG.info('Initializing SchedulingService with work schedule')
     this.updateRetrospectionJobs(workSchedule)
-    // TODO: temporary, for testing the weekly badge notification from the dev mode tray menu.
-    this.windowService.setWeeklyBadgeNotificationTrigger(() => this.announceWeeklyBadge(true))
 
     // cleanup job daily at 4am
     schedule.scheduleJob('0 4 * * *', async (): Promise<void> => {
@@ -204,17 +202,16 @@ export class SchedulingService {
   /**
    * Reveals this week's badge with a notification (at most once a week); clicking it opens the
    * retrospection on the badge. Skipped when the user is away: the badge still shows in the
-   * retrospection once the week is over. `force` (for testing) shows it now, even when the week's
-   * badge was announced already or the user is away; it reveals (and stores) this week's badge.
+   * retrospection once the week is over.
    */
-  private async announceWeeklyBadge(force = false): Promise<void> {
+  private async announceWeeklyBadge(): Promise<void> {
     if (!areWeeklyBadgesEnabled() || !Notification.isSupported()) return
 
     const weekKey = getWeekKey(getWorkdayDateKey(new Date()))
     const settings: Settings | null = await Settings.findOne({ where: { onlyOneEntityShouldExist: 1 } })
     if (!settings || settings.userDisabledWeeklyBadges === 1) return
-    if (!force && settings.lastWeeklyBadgeAnnounced === weekKey) return
-    if (!force && powerMonitor.getSystemIdleState(USER_AWAY_AFTER_SECONDS) !== 'active') {
+    if (settings.lastWeeklyBadgeAnnounced === weekKey) return
+    if (powerMonitor.getSystemIdleState(USER_AWAY_AFTER_SECONDS) !== 'active') {
       LOG.info('User is away, not announcing the weekly badge')
       return
     }

@@ -30,8 +30,6 @@ export class WindowService {
   private dataExportWindow: BrowserWindow | null = null
   private settingsWindow: BrowserWindow | null = null
   private retrospectionWindow: BrowserWindow | null = null
-  // TODO: temporary, for testing the weekly badge notification (dev mode only); remove later.
-  private showWeeklyBadgeNotification: (() => Promise<void>) | null = null
 
   private hasOpenedDataExportUrl: boolean = false;
   private hasRevealedDataEportFolder: boolean = false;
@@ -433,11 +431,6 @@ export class WindowService {
     }
   }
 
-  /** TODO: temporary, for testing: the dev mode tray item shows the weekly badge notification now. */
-  public setWeeklyBadgeNotificationTrigger(trigger: () => Promise<void>): void {
-    this.showWeeklyBadgeNotification = trigger
-  }
-
   public closeRetrospectionWindow() {
     if (this.retrospectionWindow) {
       this.retrospectionWindow.close()
@@ -757,16 +750,6 @@ export class WindowService {
         label: '[DEV MODE] Onboarding',
         click: () => this.createOnboardingWindow(),
         visible: is.dev
-      },
-      {
-        // TODO: temporary, for testing the weekly badge notification; remove later.
-        label: '[DEV MODE] Show Weekly Badge Notification',
-        click: (): void => {
-          this.showWeeklyBadgeNotification?.().catch((error) =>
-            LOG.error('Error showing the weekly badge notification', error)
-          )
-        },
-        visible: is.dev && (studyConfig.enableWeeklyBadges ?? true)
       },
       {
         label: '[DEV MODE] Open App Folder',
