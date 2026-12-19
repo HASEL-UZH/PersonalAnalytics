@@ -10,6 +10,7 @@ import { formatLocalDateKey, getWorkdayDateKey } from '../../../shared/retrospec
 import {
   areWeeklyBadgesEnabledInStudy,
   getWeekDateKeys,
+  getWeeklyBadgeRevealTime,
   getWeekKey,
   shiftWeekKey,
   type RetrospectionWeekKey
@@ -56,7 +57,9 @@ export interface WeeklyBadgeOptions {
   workSchedule: WorkHoursDto | null;
   /** Loads self-reports, or `null` when self-reports are disabled. */
   loadSelfReports: ((range: { start: Date; end: Date }) => Promise<ExperienceSamplingDto[]>) | null;
-  /** Also return the badge of a week that is not over and not announced yet. */
+  /** The participant's work schedule, which sets when a week's badge is revealed. */
+  revealSchedule: WorkHoursDto | null;
+  /** Also return the badge of a week whose reveal time hasn't come yet. */
   includeUnrevealed?: boolean;
   /** Where a badge is revealed for the first time, logged with it. */
   revealedBy: 'notification' | 'retrospection';
@@ -178,11 +181,19 @@ export async function getWeeklyBadges(
     LOG.error('Error loading the revealed weekly badges', error);
     return new Map<RetrospectionWeekKey, WeeklyBadge>();
   });
-  const isRevealed = (weekKey: string) =>
-    options.includeUnrevealed ||
-    stored.has(weekKey) ||
-    getWeekDateKeys(weekKey)[6] < todayKey ||
-    (settings.lastWeeklyBadgeAnnounced ?? '') >= weekKey;
+  // Revealed at the notification time, even if the notification was missed (e.g. the computer was off).
+  const isRevealed = (weekKey: string) => {
+    const revealTime = options.revealSchedule
+      ? getWeeklyBadgeRevealTime(weekKey, options.revealSchedule)
+      : null;
+    return (
+      options.includeUnrevealed ||
+      stored.has(weekKey) ||
+      getWeekDateKeys(weekKey)[6] < todayKey ||
+      (settings.lastWeeklyBadgeAnnounced ?? '') >= weekKey ||
+      (revealTime !== null && now >= revealTime)
+    );
+  };
   const requested = [...new Set(weekKeys)]
     .sort()
     .filter(

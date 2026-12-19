@@ -9,7 +9,11 @@ import {
   shiftMonthKey
 } from '../../../shared/retrospection/Month'
 import { getMonthlyDailyAggregates } from './MonthlyRetrospectionService'
-import { getLastWorkingWeekday, getWeekKey } from '../../../shared/retrospection/Week'
+import {
+  getLastWorkingWeekday,
+  getWeekKey,
+  WEEKLY_BADGE_MINUTES_BEFORE_END
+} from '../../../shared/retrospection/Week'
 import { getWorkdayDateKey } from '../../../shared/retrospection/Month'
 import { areWeeklyBadgesEnabled, getSelfReportLoader, getWeeklyBadges } from './WeeklyBadgeService'
 import type { ExperienceSamplingService } from './ExperienceSamplingService'
@@ -20,9 +24,6 @@ import studyConfig from '../../../shared/study.config'
 import { WorkHoursDto, WorkHoursDayDto } from '../../../shared/dto/WorkHoursDto'
 
 const LOG = getMainLogger('SchedulingService')
-
-/** The weekly badge is revealed this many minutes before the end of the week's last workday. */
-const WEEKLY_BADGE_MINUTES_BEFORE_END = 10
 
 export class SchedulingService {
   private retrospectionJobs: schedule.Job[] = []
@@ -220,6 +221,7 @@ export class SchedulingService {
       studyConfig.trackers.enabledWorkHours && settings.enabledWorkHours ? this.workSchedule : null
     const [badge] = await getWeeklyBadges([weekKey], {
       workSchedule,
+      revealSchedule: this.workSchedule,
       loadSelfReports: getSelfReportLoader(this.experienceSamplingService),
       includeUnrevealed: true,
       revealedBy: 'notification'

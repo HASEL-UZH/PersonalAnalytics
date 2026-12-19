@@ -11,6 +11,7 @@ import {
 import {
   formatWeekRange,
   getLastWorkingWeekday,
+  getWeeklyBadgeRevealTime,
   getWeekDateKeys,
   getWeekKey,
   getWeekKeysOfMonth,
@@ -380,6 +381,13 @@ describe('weeks', () => {
       sunday: day(false)
     };
     expect(getLastWorkingWeekday(schedule)).toBe(5);
+    // Revealed 10 minutes before the end of Friday.
+    expect(getWeeklyBadgeRevealTime('2026-12-14', schedule)).toEqual(
+      new Date(2026, 11, 18, 16, 50)
+    );
+    expect(getWeeklyBadgeRevealTime('2026-12-14', { ...schedule, sunday: day(true) })).toEqual(
+      new Date(2026, 11, 20, 16, 50)
+    );
     expect(getLastWorkingWeekday({ ...schedule, sunday: day(true) })).toBe(0);
     expect(getLastWorkingWeekday({ ...schedule, friday: day(false) })).toBe(4);
     expect(

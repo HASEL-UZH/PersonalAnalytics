@@ -80,6 +80,25 @@ export function getLastWorkingWeekday(workSchedule: WorkHoursDto): number | null
   return working.length ? working[working.length - 1] : null;
 }
 
+/** The weekly badge is revealed this many minutes before the end of the week's last workday. */
+export const WEEKLY_BADGE_MINUTES_BEFORE_END = 10;
+
+/**
+ * When a week's badge is revealed (with a notification, and from then on in the retrospection):
+ * shortly before the end of the week's last workday. `null` without any workday.
+ */
+export function getWeeklyBadgeRevealTime(
+  weekKey: RetrospectionWeekKey,
+  workSchedule: WorkHoursDto
+): Date | null {
+  const weekday = getLastWorkingWeekday(workSchedule);
+  if (weekday === null) return null;
+  const [hours, minutes] = workSchedule[WEEKDAY_KEYS[weekday]].endTime.split(':').map(Number);
+  const date = parseLocalDateKey(getWeekDateKeys(weekKey)[(weekday + 6) % 7]);
+  date.setHours(0, Math.max(0, hours * 60 + minutes - WEEKLY_BADGE_MINUTES_BEFORE_END), 0, 0);
+  return date;
+}
+
 /** E.g. "Dec 14–20" or "Nov 30 – Dec 6". */
 export function formatWeekRange(weekKey: RetrospectionWeekKey, locale = 'en-US'): string {
   const keys = getWeekDateKeys(weekKey);

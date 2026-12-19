@@ -534,12 +534,12 @@ export class IpcHandler {
     if (!areWeeklyBadgesEnabled() || !Array.isArray(weekKeys)) return [];
     const settings = await Settings.findOneBy({ onlyOneEntityShouldExist: 1 });
     if (!settings || settings.userDisabledWeeklyBadges === 1) return [];
+    const schedule = await this.workScheduleService.getWorkSchedule();
     const workSchedule =
-      studyConfig.trackers.enabledWorkHours && settings.enabledWorkHours
-        ? await this.workScheduleService.getWorkSchedule()
-        : null;
+      studyConfig.trackers.enabledWorkHours && settings.enabledWorkHours ? schedule : null;
     return getWeeklyBadges(weekKeys.filter(isWeekKey).slice(0, 12), {
       workSchedule,
+      revealSchedule: schedule,
       loadSelfReports: getSelfReportLoader(this.experienceSamplingService),
       revealedBy: 'retrospection'
     });
